@@ -3,7 +3,7 @@ Combat resolution: turn AI, weapon attacks, spell casting, damage, reactions.
 No Qt imports — fully testable.
 """
 import re
-from engine import rules, special, tactics, lifecycle, battlefield
+from engine import rules, special, tactics, lifecycle, battlefield, environment
 from dataclasses import dataclass
 from typing import Optional
 
@@ -125,6 +125,9 @@ def legendary_responders(actor, grid):
 def begin_turn(actor, grid):
     """Apply automatic effects once before either UI selection or AI planning."""
     from engine.persistent import apply_zone_to_actor
+    if not getattr(grid, 'environmentReady', False):
+        environment.prepare(grid)
+        grid.environmentReady = True
     rules.start_turn(actor, grid)
     lifecycle.start(actor, grid)
     if actor.alive:
@@ -253,7 +256,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
 
     # Wall-aware BFS cost from the closest target.  Used to rank move candidates
     # by true path distance to the target rather than straight-line distance.
-    _target_bfs_cost = _bfs_cost_from(closestIndex, map_obj)
+    _target_bfs_cost = _bfs_cost_from(closestIndex, map_obj, actor=actor)
 
     # (dist_from_me, bfs_dist_to_closest_target) for each reachable valid hex
     distanceMatrix = [
@@ -274,11 +277,11 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
         4. If no moves at all, stay put.
         """
         dest_idx = _bfs_path_dest(myIndex, target_index, int(effective_speed / 5), map_obj)
-        if dest_idx in moveMatrix:
+        if dest_idx in moveMatrix and not environment.weighted(map_obj):
             return _coords[dest_idx]
         # BFS dest is None or occupied — use wall-aware BFS cost to rank candidates
         bfs_cost = (_target_bfs_cost if target_index == closestIndex
-                    else _bfs_cost_from(target_index, map_obj))
+                    else _bfs_cost_from(target_index, map_obj, actor=actor))
         if moveMatrix:
             return _coords[min(moveMatrix, key=lambda idx: bfs_cost.get(idx, 99999))]
         return myCoord
@@ -293,7 +296,8 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                                         myCoord, hits, castCoord=aim,
                                         action_type=spec.get('timing', 'action')))
     for spec in getattr(actor, 'bonuses', []):
-        if rules.available(actor, spec['name']):
+        if (rules.available(actor, spec['name']) and
+                (spec['kind'] != 'hide' or environment.can_hide(actor, map_obj))):
             turnChoices.append(myAction(spec['name'], 'bonus', 1, 0, myCoord, myCoord, [],
                                         action_type='bonus_action'))
 
@@ -324,6 +328,13 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
 
         newCoord = _best_dest(closestIndex, int(weap.range) / 5)
 
+        if map_obj.walls and not environment.clear_path(map_obj, newCoord, closestCoord):
+            visible = [i for i in moveMatrix if map_obj.distanceCalc(i, closestIndex) <= weap.range / 5
+                       and environment.clear_path(map_obj, _coords[i], closestCoord)]
+            if visible:
+                newCoord = _coords[min(visible, key=lambda i: map_obj.distanceCalc(myIndex, i))]
+            elif not interactive:
+                continue
         if not actor.is_player:
             avgDmg = sum(sum(rules.adjusted(closestGuy, rules.weapon_parts(
                 w, map_obj, average=True), weapon=w).values()) for w in rules.sequence(actor, weap)
@@ -582,6 +593,8 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                     action_type=_spell_atype
                 ))
 
+    if 'Burning' in getattr(actor, 'timedEffects', {}):
+        turnChoices.append(myAction('Extinguish Flames', 'extinguish', 5, 0, myCoord, myCoord, []))
     if 'Slimed' in getattr(actor, 'timedEffects', {}):
         turnChoices.append(myAction('Scrape Off Slime', 'scrape', 26, 0, myCoord, myCoord, []))
     if battlefield.nearby_remains(actor, map_obj):
@@ -712,7 +725,8 @@ def _doBreakFree(actor, map_obj, turnChoice):
     if getattr(actor, 'escape', None):
         effect, dc, _ = actor.escape
         mod = (max(actor.modDict[k] for k in ('Strength', 'Dexterity')) - 10) // 2
-        rolls = rollDice(2 if 'Poisoned' in actor.timedEffects else 1, 20, map_obj, 'Escape', actor.name)
+        rolls = rollDice(2 if 'Poisoned' in actor.timedEffects or environment.sun_penalty(actor, map_obj)
+                         else 1, 20, map_obj, 'Escape', actor.name)
         if min(rolls) + mod >= dc:
             source = actor.effectSources.get(effect)
             rules.clear(actor, effect)
@@ -779,6 +793,9 @@ def _resolve_action(actor, map_obj, turnChoice):
         map_obj.dashActor(actor, turnChoice.moveCoord)
         return
 
+    if turnChoice.type == 'extinguish':
+        rules.clear(actor, 'Burning')
+        return
     if turnChoice.type == 'scrape':
         rules.clear(actor, 'Slimed')
         return

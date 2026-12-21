@@ -1,5 +1,5 @@
 """Encounter-wide passives and hit point transitions, independent of the UI."""
-from engine import rules
+from engine import rules, environment
 from engine.dice import rollDice, rollSave
 from engine.size_utils import actor_to_actor_distance
 from engine.utils import safe_log
@@ -14,6 +14,8 @@ def reset(actor):
     actor.regenBlocked = actor.invoked = actor.council = False
     actor.inhales = 0
     actor.pendingRaises = []
+    actor.lairBonus = 0
+    actor.hidden = actor.escaped = False
     actor.fieldLocks = set()
     actor.deathHandled = actor.spentRelentless = False
     actor.mergedCount = 1
@@ -102,6 +104,9 @@ def start(actor, grid):
     from engine import battlefield, special
     grid.turnSerial = getattr(grid, 'turnSerial', 0) + 1
     invocation(grid)
+    environment.start(actor, grid)
+    if not actor.alive:
+        return
     regen = config(actor).get('regeneration')
     if regen and not getattr(actor, 'regenBlocked', False) and (actor.health > 0 or regen.get('atZero')):
         special.heal(actor, regen['hp'], grid)
@@ -136,6 +141,8 @@ def finish(actor, grid):
     if config(actor).get('prince') == 3:
         invocation(grid, shift=True)
     battlefield.finish(actor, grid)
+    if actor.alive:
+        environment.finish(actor, grid)
 
 
 def absorb(target, dmg, grid, kinds):
@@ -177,6 +184,10 @@ def zero(target, grid, dmg, kinds, critical):
     if config(target).get('regeneration', {}).get('atZero') and not target.regenBlocked:
         target.health = 0
         return
+    if (environment.profile(target).get('shadowEscape') and not environment.sunny(target, grid)
+            and not environment.on(target, grid, 'Running water')):
+        target.escaped = True
+        safe_log(f'{target.name} escapes to its resting place', grid)
     die(target, grid)
 
 

@@ -176,7 +176,7 @@ class SimController(QObject):
         if map_obj.moveActor(actor, coord) is False:
             return 0, calcMoveHexes(actor, map_obj)
         dist = map_obj.distanceCalc(dest_hex_index, orig_index)
-        actor.speed -= dist * 5
+        actor.speed -= getattr(actor, 'lastMoveCost', dist) * 5
         new_move_hexes = calcMoveHexes(actor, map_obj)
         self.actor_moved.emit(actor, dest_hex_index, actor.speed)
         return dist, new_move_hexes

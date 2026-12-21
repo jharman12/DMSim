@@ -1,5 +1,7 @@
 # Boss mechanics, summons and battlefield effects
 
+> See [Phase 7 · Encounter environments](combat-phase-7.md) for updated terrain costs, burning, visibility and vampire weaknesses.
+
 Start a new encounter from the updated catalog. Old saves retain their saved actors and abilities. This change does not overwrite an installed campaign or change its user-generated flags.
 
 ## Playing the encounter

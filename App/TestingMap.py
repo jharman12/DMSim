@@ -101,6 +101,8 @@ from PyQt5.QtWidgets import (
     QDialog, QFormLayout, QDialogButtonBox, QSpinBox, QColorDialog,
 )
 from PyQt5.QtGui import QStandardItemModel, QStandardItem, QFont
+from PyQt5.QtWidgets import QActionGroup
+from engine import environment
 
 from PyQt5.QtGui import QPixmap, QIcon
 
@@ -303,6 +305,7 @@ class CustomGraphicsView(QGraphicsView):
         self._original_pixmaps: dict = {} # QGraphicsPixmapItem -> raw unclipped QPixmap (never overwritten)
 
         self.wall_mode = False
+        self.terrain_brush = None
         self._wall_indices: set = set()
         self._wall_drag_adding: bool = True   # True = painting walls, False = erasing
         self._wall_edit_mode: bool = False    # True = selecting walls for editing
@@ -1553,7 +1556,32 @@ class CustomGraphicsView(QGraphicsView):
             return
         super().mouseDoubleClickEvent(event)
 
+    def _paint_environment(self, event):
+        if not self._pre_encounter or not self.terrain_brush:
+            return False
+        pos = self.mapToScene(event.pos())
+        idx = self.getHexFromPoint(pos)
+        if idx is None or not self.hex_items[idx].contains(self.hex_items[idx].mapFromScene(pos)):
+            return True
+        grid = self._map_obj_ref
+        coord = grid._coord_list[idx]
+        kind = self.terrain_brush
+        erase = event.buttons() & Qt.RightButton or kind == 'Erase'
+        if erase:
+            for cells in grid.terrain.values():
+                cells.discard(coord)
+        else:
+            for group in (environment.TILES[:4], environment.TILES[4:7]):
+                if kind in group:
+                    for other in group:
+                        grid.terrain.get(other, set()).discard(coord)
+            grid.terrain.setdefault(kind, set()).add(coord)
+        self.setHexColors(self.wallFill if idx in self._wall_indices else self.defaultFill, [idx])
+        return True
+
     def mousePressEvent(self, event):
+        if event.button() in (Qt.LeftButton, Qt.RightButton) and self._paint_environment(event):
+            return
         super().mousePressEvent(event)
         if event.button() == Qt.RightButton:
             scene_pos = self.mapToScene(event.pos())
@@ -1777,6 +1805,8 @@ class CustomGraphicsView(QGraphicsView):
         
 
     def mouseMoveEvent(self, event):
+        if event.buttons() & (Qt.LeftButton | Qt.RightButton) and self._paint_environment(event):
+            return
         
         if self.curActor != None:
             scene_pos = self.mapToScene(event.pos())
@@ -2133,6 +2163,8 @@ class CustomGraphicsView(QGraphicsView):
 
         
     def mouseReleaseEvent(self, event):
+        if self.terrain_brush and event.button() in (Qt.LeftButton, Qt.RightButton):
+            return
         # ── Rubber-band: finalize selection on right-button release ─────────
         if event.button() == Qt.RightButton and self._rubber_band_active:
             self._finish_rubber_band()
@@ -2438,12 +2470,28 @@ class CustomGraphicsView(QGraphicsView):
             character_item.setPixmap(combined_pixmap)
             character_item.setScale(icon_scale)
     
+    TERRAIN_COLORS = {
+        'Running water': '#178ce5', 'Difficult ground': '#cb8335', 'Climb': '#93653d',
+        'Loose earth': '#655146', 'Shade': '#7166ad', 'Sunlight': '#ffd34b',
+        'Darkness': '#19152e', 'Smoke': '#8d999f', 'Silence': '#c250b0',
+    }
+
     def setHexColors(self, fill_color, indexes):
         brush = QBrush(fill_color)
         pen = self._outline_pen_for_zoom()
         for ind in indexes:
             hex_polygon = self.hex_items[ind]
-            hex_polygon.setBrush(brush)
+            grid = getattr(self, '_map_obj_ref', None)
+            paint = brush
+            if grid is not None and ind < len(grid._coord_list):
+                coord = grid._coord_list[ind]
+                names = [k for k, cells in getattr(grid, 'terrain', {}).items() if coord in cells]
+                hex_polygon.setToolTip(' · '.join(names))
+                if names and fill_color in (self.defaultFill, self.moveFill):
+                    color = QColor(self.TERRAIN_COLORS[names[-1]])
+                    color.setAlpha(155 if fill_color == self.moveFill else 100)
+                    paint = QBrush(color)
+            hex_polygon.setBrush(paint)
             hex_polygon.setPen(pen)
 
     def createHexagonPath(self, size):
@@ -3871,6 +3919,7 @@ class MapWidget(QMainWindow):
         self.save_layout_action.triggered.connect(self._save_layout)
         self.load_layout_action.triggered.connect(self._load_layout)
 
+        self._build_environment_menu()
         view_menu = self.menuBar().addMenu("View")
         guide = self.menuBar().addMenu("Help").addAction("Map and combat controls")
         guide.triggered.connect(lambda: QMessageBox.information(
@@ -4363,8 +4412,55 @@ class MapWidget(QMainWindow):
         dlg.setIcon(QMessageBox.Information)
         dlg.exec_()
 
+    def _build_environment_menu(self):
+        menu = self.menuBar().addMenu('Environment')
+        self.environment_menu = menu
+        light = menu.addMenu('Lighting')
+        group = QActionGroup(light)
+        self.light_options = {}
+        for level in environment.LIGHTS:
+            action = light.addAction(level)
+            action.setCheckable(True)
+            group.addAction(action)
+            action.triggered.connect(lambda _, value=level: self._set_environment('light', value))
+            self.light_options[level] = action
+        self.environment_options = {}
+        for key, label in [('flight', 'Allow flight'), ('lair', 'Enemies in their lair')]:
+            action = menu.addAction(label)
+            action.setCheckable(True)
+            action.triggered.connect(lambda checked, k=key: self._set_environment(k, checked))
+            self.environment_options[key] = action
+        menu.addSeparator()
+        group = QActionGroup(menu)
+        self.brush_options = {}
+        for name in ('Stop painting', *environment.TILES, 'Erase'):
+            action = menu.addAction(name)
+            action.setCheckable(True)
+            group.addAction(action)
+            action.triggered.connect(lambda _, value=name: self._terrain_mode(value))
+            self.brush_options[name] = action
+
+    def _set_environment(self, key, value):
+        self.myEncounter.map.environment[key] = value
+        self._map_status.showMessage(f'{key.title()} · {value}', 3000)
+
+    def _terrain_mode(self, name='Stop painting'):
+        self.brush_options[name].setChecked(True)
+        if name == 'Stop painting':
+            if self.map_view.terrain_brush:
+                self.map_view.terrain_brush = None
+                self.map_view.unsetCursor()
+                self._map_status.clearMessage()
+            return
+        self._escape_active_mode()
+        self.brush_options[name].setChecked(True)
+        self.map_view.terrain_brush = name
+        self.map_view.setCursor(Qt.CrossCursor)
+        self._map_status.showMessage(f'{name} · Click or drag to paint · Right-click to erase · Esc to finish')
+
     def _escape_active_mode(self):
         """Escape key: deactivate any active map mode."""
+        self._terrain_mode()
         if self.wall_button.isChecked():
             self.wall_button.setChecked(False)
             self._toggle_wall_mode(False)
@@ -4378,6 +4474,7 @@ class MapWidget(QMainWindow):
     def _toggle_wall_mode(self, checked: bool):
         """Enable or disable wall-placement mode on the map view."""
         if checked:
+            self._terrain_mode()
             # Deactivate distance mode if active
             self.distance_button.setChecked(False)
             self.map_view.set_distance_mode(False)
@@ -4399,6 +4496,7 @@ class MapWidget(QMainWindow):
     def _toggle_distance_mode(self, checked: bool):
         """Enable or disable distance-measurement mode on the map view."""
         if checked:
+            self._terrain_mode()
             # Deactivate wall mode if active
             self.wall_button.setChecked(False)
             self.map_view.wall_mode = False
@@ -4418,6 +4516,7 @@ class MapWidget(QMainWindow):
     def _toggle_fog_mode(self, checked: bool):
         """Enable or disable fog-of-war painting mode."""
         if checked:
+            self._terrain_mode()
             # Deactivate wall mode if active
             self.wall_button.setChecked(False)
             self.map_view.wall_mode = False
@@ -4611,6 +4710,12 @@ class MapWidget(QMainWindow):
         if self.map_view._pre_encounter and not preparing:
             self._action_dock.show()
             self._log_dock.show()
+        self._terrain_mode()
+        self.environment_menu.setEnabled(preparing)
+        grid = self.myEncounter.map
+        self.light_options[grid.environment['light']].setChecked(True)
+        for key, action in self.environment_options.items():
+            action.setChecked(grid.environment[key])
         self.map_view._pre_encounter = preparing
         self.save_layout_action.setEnabled(preparing)
         self.load_layout_action.setEnabled(preparing)
@@ -4635,6 +4740,7 @@ class MapWidget(QMainWindow):
         return {
             'version': 1,
             'map': self._layout_key(),
+            'environment': environment.dump(grid),
             'fog': sorted(self.map_view._fog_indices),
             'walls': [[grid._coord_idx[c], grid.wall_data.get(c, {})] for c in sorted(grid.walls)],
             'slots': {
@@ -4685,6 +4791,7 @@ class MapWidget(QMainWindow):
                 raise ValueError("A saved hex is outside this grid.")
             return i
 
+        environment.load(grid, data.get('environment', {}))
         state['fog_indices'] = {checked(i) for i in data['fog']}
         grid.wall_data = {}
         for i, wall in data['walls']:
@@ -4797,6 +4904,7 @@ class MapWidget(QMainWindow):
                 view._add_fog_hex(idx)
         view.fog_changed.emit(set(view._fog_indices))
         view.loadFromEncounter(enc)
+        view.setHexColors(view.defaultFill, range(len(view.hex_items)))
         view.setHexColors(view.defaultFill, list(view._wall_indices))
         view._wall_indices.clear()
         self._restore_wall_visuals(enc.map)
@@ -5375,7 +5483,7 @@ class MapWidget(QMainWindow):
             post_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
             if pre_index is not None and post_index is not None and pre_index != post_index:
                 dist = self.myEncounter.map.distanceCalc(post_index, pre_index)
-                self.actor.speed = max(0, self.actor.speed - dist * 5)
+                self.actor.speed = max(0, self.actor.speed - getattr(self.actor, 'lastMoveCost', dist) * 5)
             self.actor.hasAction = False
             self._action_used = True
             if not self.actor.hasBonusAction:

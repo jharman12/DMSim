@@ -258,7 +258,12 @@
         "shape": "emanation",
         "timing": "legendary"
       }
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 80,
+      "darkvision": 120,
+      "blindsight": 60
+    }
   },
   "Air Elemental": {
     "name": "Air Elemental",
@@ -336,7 +341,11 @@
       "Prone",
       "Restrained",
       "Unconscious"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 80,
+      "darkvision": 60
+    }
   },
   "Ancient Silver Dragon": {
     "name": "Ancient Silver Dragon",
@@ -484,7 +493,12 @@
         "shape": "emanation",
         "timing": "legendary"
       }
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 80,
+      "darkvision": 120,
+      "blindsight": 60
+    }
   },
   "Androsphinx": {
     "name": "Androsphinx",
@@ -740,7 +754,10 @@
     "conditionImmunities": [
       "Charmed",
       "Frightened"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 60
+    }
   },
   "Ape": {
     "name": "Ape",
@@ -808,7 +825,10 @@
     ],
     "image": "/App/Monsters/Ape.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "climb": 30
+    }
   },
   "Archmage": {
     "name": "Archmage",
@@ -1466,7 +1486,10 @@
     ],
     "image": "/App/Monsters/Badger.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "burrow": 5
+    }
   },
   "Bandit": {
     "name": "Bandit",
@@ -1672,7 +1695,12 @@
     ],
     "image": "/App/Monsters/Bat.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "fly": 30,
+      "blindsight": 60,
+      "echolocation": true
+    }
   },
   "Berserker": {
     "name": "Berserker",
@@ -1796,6 +1824,9 @@
         "Bite",
         "Claws"
       ]
+    },
+    "environmentTraits": {
+      "climb": 40
     }
   },
   "Black Pudding": {
@@ -1863,7 +1894,11 @@
       "Exhaustion",
       "Frightened",
       "Prone"
-    ]
+    ],
+    "environmentTraits": {
+      "blindsight": 60,
+      "climb": 20
+    }
   },
   "Black ram": {
     "name": "Black ram",
@@ -2001,7 +2036,10 @@
     ],
     "image": "/App/Monsters/Blood_Hawk.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "fly": 50
+    }
   },
   "Boar": {
     "name": "Boar",
@@ -2126,6 +2164,9 @@
         "Bite",
         "Claws"
       ]
+    },
+    "environmentTraits": {
+      "climb": 40
     }
   },
   "Camel": {
@@ -2226,7 +2267,10 @@
     ],
     "image": "/App/Monsters/Cat.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "climb": 40
+    }
   },
   "Charmed": {
     "name": "Charmed",
@@ -2578,7 +2622,10 @@
     ],
     "image": "/App/Monsters/Constrictor_Snake.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Crab": {
     "name": "Crab",
@@ -2628,7 +2675,10 @@
     ],
     "image": "/App/Monsters/Crab.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 20
+    }
   },
   "Crocodile": {
     "name": "Crocodile",
@@ -2684,7 +2734,10 @@
     ],
     "image": "/App/Monsters/Crocodile.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 30
+    }
   },
   "Cultist": {
     "name": "Cultist",
@@ -3133,7 +3186,10 @@
     "damageImmunities": [
       "Lightning",
       "Thunder"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 90
+    }
   },
   "Draft Horse": {
     "name": "Draft Horse",
@@ -3297,7 +3353,10 @@
         "radius": 60,
         "recharge": 5
       }
-    ]
+    ],
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Drider": {
     "name": "Drider",
@@ -3409,7 +3468,12 @@
     ],
     "image": "/App/Monsters/Drider.png",
     "size": 25,
-    "type": "monstrosity"
+    "type": "monstrosity",
+    "environmentTraits": {
+      "sunSensitive": true,
+      "darkvision": 120,
+      "climb": 30
+    }
   },
   "Druid": {
     "name": "Druid",
@@ -3685,7 +3749,11 @@
     "image": "/App/Monsters/Duergar.png",
     "damageResistances": [
       "Poison"
-    ]
+    ],
+    "environmentTraits": {
+      "sunSensitive": true,
+      "darkvision": 120
+    }
   },
   "Dust Mephit": {
     "name": "Dust Mephit",
@@ -3756,7 +3824,11 @@
         "recharge": 6,
         "condition": "Blinded"
       }
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 30,
+      "darkvision": 60
+    }
   },
   "Eagle": {
     "name": "Eagle",
@@ -3806,7 +3878,10 @@
     ],
     "image": "/App/Monsters/Eagle.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "fly": 60
+    }
   },
   "Earth Elemental": {
     "name": "Earth Elemental",
@@ -3877,7 +3952,11 @@
       "Petrified",
       "Poisoned",
       "Unconscious"
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 60,
+      "burrow": 30
+    }
   },
   "Efreeti": {
     "name": "Efreeti",
@@ -3978,7 +4057,10 @@
     },
     "damageImmunities": [
       "Fire"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 60
+    }
   },
   "Elephant": {
     "name": "Elephant",
@@ -4163,7 +4245,10 @@
     ],
     "image": "/App/Monsters/Ettercap.png",
     "size": 25,
-    "type": "monstrosity"
+    "type": "monstrosity",
+    "environmentTraits": {
+      "climb": 30
+    }
   },
   "Ettin": {
     "name": "Ettin",
@@ -4336,6 +4421,10 @@
           "Fire"
         ]
       ]
+    },
+    "environmentTraits": {
+      "lamp": 30,
+      "darkvision": 60
     }
   },
   "Fire Giant": {
@@ -4558,7 +4647,10 @@
     "type": "beast",
     "combatTraits": [
       "Flyby"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 40
+    }
   },
   "Frightened": {
     "name": "Frightened",
@@ -4774,6 +4866,10 @@
         "Bite",
         "Claws"
       ]
+    },
+    "environmentTraits": {
+      "fly": 40,
+      "darkvision": 60
     }
   },
   "Gelatinous Cube": {
@@ -4832,7 +4928,10 @@
       "Exhaustion",
       "Frightened",
       "Prone"
-    ]
+    ],
+    "environmentTraits": {
+      "blindsight": 60
+    }
   },
   "Ghast": {
     "name": "Ghast",
@@ -4920,6 +5019,9 @@
         "condition": "Poisoned",
         "immuneOnSave": true
       }
+    },
+    "environmentTraits": {
+      "darkvision": 60
     }
   },
   "Ghost": {
@@ -5001,7 +5103,11 @@
       "Poisoned",
       "Prone",
       "Restrained"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 40,
+      "darkvision": 60
+    }
   },
   "Ghoul": {
     "name": "Ghoul",
@@ -5084,7 +5190,10 @@
       "Charmed",
       "Exhaustion",
       "Poisoned"
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Giant Ape": {
     "name": "Giant Ape",
@@ -5152,7 +5261,10 @@
     ],
     "image": "/App/Monsters/Giant_Ape.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "climb": 40
+    }
   },
   "Giant Badger": {
     "name": "Giant Badger",
@@ -5224,6 +5336,9 @@
         "Bite",
         "Claws"
       ]
+    },
+    "environmentTraits": {
+      "burrow": 10
     }
   },
   "Giant Bat": {
@@ -5274,7 +5389,12 @@
     ],
     "image": "/App/Monsters/Giant_Bat.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "fly": 60,
+      "blindsight": 60,
+      "echolocation": true
+    }
   },
   "Giant Boar": {
     "name": "Giant Boar",
@@ -5449,7 +5569,10 @@
     ],
     "image": "/App/Monsters/Giant_Constrictor_Snake.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Giant Crab": {
     "name": "Giant Crab",
@@ -5505,7 +5628,10 @@
     ],
     "image": "/App/Monsters/Giant_Crab.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 30
+    }
   },
   "Giant Crocodile": {
     "name": "Giant Crocodile",
@@ -5588,6 +5714,9 @@
         "Bite",
         "Tail"
       ]
+    },
+    "environmentTraits": {
+      "swim": 40
     }
   },
   "Giant Eagle": {
@@ -5660,6 +5789,9 @@
         "Beak",
         "Talons"
       ]
+    },
+    "environmentTraits": {
+      "fly": 80
     }
   },
   "Giant Elk": {
@@ -5776,7 +5908,10 @@
     ],
     "image": "/App/Monsters/Giant_Fire_Beetle.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "lamp": 10
+    }
   },
   "Giant Frog": {
     "name": "Giant Frog",
@@ -5826,7 +5961,10 @@
     ],
     "image": "/App/Monsters/Giant_Frog.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 30
+    }
   },
   "Giant Goat": {
     "name": "Giant Goat",
@@ -6026,7 +6164,10 @@
     ],
     "image": "/App/Monsters/Giant_Octopus.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 60
+    }
   },
   "Giant Owl": {
     "name": "Giant Owl",
@@ -6079,7 +6220,11 @@
     "type": "beast",
     "combatTraits": [
       "Flyby"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 60,
+      "darkvision": 60
+    }
   },
   "Giant Poisonous Snake": {
     "name": "Giant Poisonous Snake",
@@ -6129,7 +6274,10 @@
     ],
     "image": "/App/Monsters/Giant_Poisonous_Snake.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 30
+    }
   },
   "Giant Rat": {
     "name": "Giant Rat",
@@ -6266,6 +6414,10 @@
         "Claw",
         "Sting"
       ]
+    },
+    "environmentTraits": {
+      "darkvision": 60,
+      "blindsight": 30
     }
   },
   "Giant Sea Horse": {
@@ -6316,7 +6468,10 @@
     ],
     "image": "/App/Monsters/Giant_Sea_Horse.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Giant Shark": {
     "name": "Giant Shark",
@@ -6369,7 +6524,10 @@
     "type": "beast",
     "combatTraits": [
       "Blood Frenzy"
-    ]
+    ],
+    "environmentTraits": {
+      "swim": 50
+    }
   },
   "Giant Spider": {
     "name": "Giant Spider",
@@ -6464,7 +6622,11 @@
     ],
     "image": "/App/Monsters/Giant_Spider.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "darkvision": 60,
+      "climb": 30
+    }
   },
   "Giant Toad": {
     "name": "Giant Toad",
@@ -6517,7 +6679,10 @@
     ],
     "image": "/App/Monsters/Giant_Toad.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Giant Vulture": {
     "name": "Giant Vulture",
@@ -6592,7 +6757,10 @@
     },
     "combatTraits": [
       "Pack Tactics"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 60
+    }
   },
   "Giant Wasp": {
     "name": "Giant Wasp",
@@ -6742,7 +6910,11 @@
     ],
     "image": "/App/Monsters/Giant_Wolf_Spider.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "darkvision": 60,
+      "climb": 40
+    }
   },
   "Gibbering Mouther": {
     "name": "Gibbering Mouther",
@@ -7117,7 +7289,10 @@
         "name": "Nimble Escape (Disengage)",
         "kind": "disengage"
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Gorgon": {
     "name": "Gorgon",
@@ -7280,7 +7455,10 @@
       "Exhaustion",
       "Frightened",
       "Prone"
-    ]
+    ],
+    "environmentTraits": {
+      "blindsight": 60
+    }
   },
   "Green Hag": {
     "name": "Green Hag",
@@ -7518,6 +7696,9 @@
         "Beak",
         "Claws"
       ]
+    },
+    "environmentTraits": {
+      "fly": 80
     }
   },
   "Grimlock": {
@@ -7575,7 +7756,10 @@
     ],
     "conditionImmunities": [
       "Blinded"
-    ]
+    ],
+    "environmentTraits": {
+      "blindsight": 30
+    }
   },
   "Guard": {
     "name": "Guard",
@@ -8198,7 +8382,10 @@
     "conditionImmunities": [
       "Charmed",
       "Frightened"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 60
+    }
   },
   "Harpy": {
     "name": "Harpy",
@@ -8270,6 +8457,9 @@
         "Claws",
         "Club"
       ]
+    },
+    "environmentTraits": {
+      "fly": 50
     }
   },
   "Hawk": {
@@ -8320,7 +8510,10 @@
     ],
     "image": "/App/Monsters/Hawk.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "fly": 60
+    }
   },
   "Hell Hound": {
     "name": "Hell Hound",
@@ -8533,6 +8726,9 @@
         "Beak",
         "Claws"
       ]
+    },
+    "environmentTraits": {
+      "fly": 50
     }
   },
   "Hobgoblin": {
@@ -8601,7 +8797,10 @@
       0,
       []
     ],
-    "image": "/App/Monsters/Hobgoblin.png"
+    "image": "/App/Monsters/Hobgoblin.png",
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Homunculus": {
     "name": "Homunculus",
@@ -8658,7 +8857,10 @@
     "conditionImmunities": [
       "Charmed",
       "Poisoned"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 20
+    }
   },
   "Hunter Shark": {
     "name": "Hunter Shark",
@@ -8711,7 +8913,10 @@
     "type": "beast",
     "combatTraits": [
       "Blood Frenzy"
-    ]
+    ],
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Hydra": {
     "name": "Hydra",
@@ -8761,7 +8966,10 @@
     ],
     "image": "/App/Monsters/Hydra.png",
     "size": 25,
-    "type": "monstrosity"
+    "type": "monstrosity",
+    "environmentTraits": {
+      "swim": 30
+    }
   },
   "Hyena": {
     "name": "Hyena",
@@ -8908,6 +9116,10 @@
         "dc": 10,
         "half": true
       }
+    },
+    "environmentTraits": {
+      "fly": 30,
+      "darkvision": 60
     }
   },
   "Invisible Stalker": {
@@ -8982,7 +9194,10 @@
       "Prone",
       "Restrained",
       "Unconscious"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 50
+    }
   },
   "Iron Golem": {
     "name": "Iron Golem",
@@ -9194,7 +9409,12 @@
     ],
     "image": "/App/Monsters/Killer_Whale.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "blindsight": 60,
+      "echolocation": true,
+      "swim": 60
+    }
   },
   "Knight": {
     "name": "Knight",
@@ -9347,7 +9567,11 @@
     "image": "/App/Monsters/Kobold.png",
     "combatTraits": [
       "Pack Tactics"
-    ]
+    ],
+    "environmentTraits": {
+      "sunSensitive": true,
+      "darkvision": 60
+    }
   },
   "Kraken": {
     "name": "Kraken",
@@ -9440,7 +9664,10 @@
     "conditionImmunities": [
       "Frightened",
       "Paralyzed"
-    ]
+    ],
+    "environmentTraits": {
+      "swim": 60
+    }
   },
   "Lamia": {
     "name": "Lamia",
@@ -9849,7 +10076,10 @@
       "Frightened",
       "Paralyzed",
       "Poisoned"
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 120
+    }
   },
   "Lion": {
     "name": "Lion",
@@ -10074,6 +10304,9 @@
         "Bite",
         "Heavy Club"
       ]
+    },
+    "environmentTraits": {
+      "swim": 30
     }
   },
   "Longbow": {
@@ -10424,6 +10657,10 @@
         "dc": 11,
         "half": true
       }
+    },
+    "environmentTraits": {
+      "fly": 30,
+      "darkvision": 60
     }
   },
   "Magmin": {
@@ -10657,6 +10894,9 @@
         "Claw",
         "Claw"
       ]
+    },
+    "environmentTraits": {
+      "fly": 60
     }
   },
   "Mastiff": {
@@ -10856,7 +11096,10 @@
       0,
       []
     ],
-    "image": "/App/Monsters/Merfolk.png"
+    "image": "/App/Monsters/Merfolk.png",
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Merrow": {
     "name": "Merrow",
@@ -10944,6 +11187,9 @@
         "Bite",
         "Claws"
       ]
+    },
+    "environmentTraits": {
+      "swim": 40
     }
   },
   "Mimic": {
@@ -11650,7 +11896,11 @@
     "type": "fiend",
     "damageImmunities": [
       "Fire"
-    ]
+    ],
+    "environmentTraits": {
+      "lamp": 20,
+      "fly": 90
+    }
   },
   "Night Hag": {
     "name": "Night Hag",
@@ -11836,7 +12086,10 @@
       "Exhaustion",
       "Frightened",
       "Prone"
-    ]
+    ],
+    "environmentTraits": {
+      "climb": 10
+    }
   },
   "Octopus": {
     "name": "Octopus",
@@ -11886,7 +12139,10 @@
     ],
     "image": "/App/Monsters/Octopus.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 30
+    }
   },
   "Ogre": {
     "name": "Ogre",
@@ -11952,7 +12208,10 @@
     ],
     "image": "/App/Monsters/Ogre.png",
     "size": 25,
-    "type": "giant"
+    "type": "giant",
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Ogre Zombie": {
     "name": "Ogre Zombie",
@@ -12013,6 +12272,9 @@
     ],
     "encounterRules": {
       "fortitude": true
+    },
+    "environmentTraits": {
+      "darkvision": 60
     }
   },
   "Oni": {
@@ -12134,6 +12396,9 @@
       "regeneration": {
         "hp": 10
       }
+    },
+    "environmentTraits": {
+      "darkvision": 60
     }
   },
   "Orc": {
@@ -12202,7 +12467,10 @@
       0,
       []
     ],
-    "image": "/App/Monsters/Orc.png"
+    "image": "/App/Monsters/Orc.png",
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Otyugh": {
     "name": "Otyugh",
@@ -12334,7 +12602,11 @@
     "type": "beast",
     "combatTraits": [
       "Flyby"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 60,
+      "darkvision": 120
+    }
   },
   "Owlbear": {
     "name": "Owlbear",
@@ -12472,7 +12744,10 @@
     ],
     "image": "/App/Monsters/Panther.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "climb": 50
+    }
   },
   "Pegasus": {
     "name": "Pegasus",
@@ -12527,6 +12802,9 @@
       "Dexterity": 4,
       "Wisdom": 4,
       "Charisma": 3
+    },
+    "environmentTraits": {
+      "fly": 90
     }
   },
   "Phase Spider": {
@@ -12577,7 +12855,10 @@
     ],
     "image": "/App/Monsters/Phase_Spider.png",
     "size": 25,
-    "type": "monstrosity"
+    "type": "monstrosity",
+    "environmentTraits": {
+      "climb": 30
+    }
   },
   "Poisonous Snake": {
     "name": "Poisonous Snake",
@@ -12627,7 +12908,10 @@
     ],
     "image": "/App/Monsters/Poisonous_Snake.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 30
+    }
   },
   "Polar Bear": {
     "name": "Polar Bear",
@@ -12699,6 +12983,9 @@
         "Bite",
         "Claws"
       ]
+    },
+    "environmentTraits": {
+      "swim": 30
     }
   },
   "Pony": {
@@ -13028,7 +13315,10 @@
     "image": "/App/Monsters/Pseudodragon.png",
     "size": 25,
     "type": "dragon",
-    "magicResistance": true
+    "magicResistance": true,
+    "environmentTraits": {
+      "fly": 60
+    }
   },
   "Purple Worm": {
     "name": "Purple Worm",
@@ -13115,6 +13405,9 @@
         "Bite",
         "Tail Stinger"
       ]
+    },
+    "environmentTraits": {
+      "burrow": 30
     }
   },
   "Quipper": {
@@ -13165,7 +13458,10 @@
     ],
     "image": "/App/Monsters/Quipper.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Rakshasa": {
     "name": "Rakshasa",
@@ -13367,7 +13663,10 @@
     ],
     "image": "/App/Monsters/Raven.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "fly": 50
+    }
   },
   "Reef Shark": {
     "name": "Reef Shark",
@@ -13417,7 +13716,10 @@
     ],
     "image": "/App/Monsters/Reef_Shark.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Remorhaz": {
     "name": "Remorhaz",
@@ -13474,7 +13776,10 @@
     "damageImmunities": [
       "Cold",
       "Fire"
-    ]
+    ],
+    "environmentTraits": {
+      "burrow": 20
+    }
   },
   "Rhinoceros": {
     "name": "Rhinoceros",
@@ -13684,6 +13989,9 @@
         "Beak",
         "Talons"
       ]
+    },
+    "environmentTraits": {
+      "fly": 120
     }
   },
   "Roper": {
@@ -13887,6 +14195,9 @@
         "Bite",
         "Claws"
       ]
+    },
+    "environmentTraits": {
+      "swim": 40
     }
   },
   "Salamander": {
@@ -14354,6 +14665,17 @@
       "Poisoned",
       "Prone",
       "Restrained"
+    ],
+    "environmentTraits": {
+      "sunSensitive": true,
+      "shadowStealth": true,
+      "darkvision": 60
+    },
+    "bonusActions": [
+      {
+        "name": "Shadow Stealth",
+        "kind": "hide"
+      }
     ]
   },
   "Shambling Mound": {
@@ -14611,7 +14933,12 @@
         "shared": "Cold Breath",
         "repeatSave": true
       }
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 60,
+      "darkvision": 60,
+      "blindsight": 30
+    }
   },
   "Skeleton": {
     "name": "Skeleton",
@@ -14687,7 +15014,10 @@
     "conditionImmunities": [
       "Exhaustion",
       "Poisoned"
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Specter": {
     "name": "Specter",
@@ -14768,7 +15098,12 @@
       "Prone",
       "Restrained",
       "Unconscious"
-    ]
+    ],
+    "environmentTraits": {
+      "sunSensitive": true,
+      "fly": 50,
+      "darkvision": 60
+    }
   },
   "Spider": {
     "name": "Spider",
@@ -14818,7 +15153,11 @@
     ],
     "image": "/App/Monsters/Spider.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "darkvision": 60,
+      "climb": 20
+    }
   },
   "Spirit Naga": {
     "name": "Spirit Naga",
@@ -15148,7 +15487,10 @@
     ],
     "image": "/App/Monsters/Sprite.png",
     "size": 25,
-    "type": "fey"
+    "type": "fey",
+    "environmentTraits": {
+      "fly": 30
+    }
   },
   "Spy": {
     "name": "Spy",
@@ -15314,6 +15656,10 @@
         "dc": 10,
         "half": true
       }
+    },
+    "environmentTraits": {
+      "fly": 30,
+      "darkvision": 60
     }
   },
   "Stirge": {
@@ -15380,7 +15726,10 @@
     ],
     "image": "/App/Monsters/Stirge.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "environmentTraits": {
+      "fly": 40
+    }
   },
   "Stone Giant": {
     "name": "Stone Giant",
@@ -15772,7 +16121,12 @@
       "Prone",
       "Restrained",
       "Stunned"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 30,
+      "blindsight": 60,
+      "echolocation": true
+    }
   },
   "Swarm of Insects": {
     "name": "Swarm of Insects",
@@ -15967,7 +16321,10 @@
       "Prone",
       "Restrained",
       "Stunned"
-    ]
+    ],
+    "environmentTraits": {
+      "swim": 40
+    }
   },
   "Swarm of Rats": {
     "name": "Swarm of Rats",
@@ -16097,7 +16454,10 @@
       "Prone",
       "Restrained",
       "Stunned"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 50
+    }
   },
   "Tarrasque": {
     "name": "Tarrasque",
@@ -16577,6 +16937,9 @@
           "Fire"
         ]
       }
+    },
+    "environmentTraits": {
+      "darkvision": 60
     }
   },
   "Unicorn": {
@@ -16778,6 +17141,14 @@
           "Radiant"
         ]
       }
+    },
+    "environmentTraits": {
+      "sunSensitive": true,
+      "sunDamage": 20,
+      "waterDamage": 20,
+      "shadowEscape": true,
+      "darkvision": 60,
+      "climb": 30
     }
   },
   "Vampire Spawn": {
@@ -16877,6 +17248,13 @@
           "Radiant"
         ]
       }
+    },
+    "environmentTraits": {
+      "sunSensitive": true,
+      "sunDamage": 20,
+      "waterDamage": 20,
+      "darkvision": 60,
+      "climb": 30
     }
   },
   "Veteran": {
@@ -17076,7 +17454,10 @@
     "type": "beast",
     "combatTraits": [
       "Pack Tactics"
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 50
+    }
   },
   "Warhorse": {
     "name": "Warhorse",
@@ -17282,7 +17663,11 @@
       "Prone",
       "Restrained",
       "Unconscious"
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 60,
+      "swim": 90
+    }
   },
   "Weasel": {
     "name": "Weasel",
@@ -17749,7 +18134,11 @@
     "conditionImmunities": [
       "Exhaustion",
       "Poisoned"
-    ]
+    ],
+    "environmentTraits": {
+      "sunSensitive": true,
+      "darkvision": 60
+    }
   },
   "Winged woman": {
     "name": "Winged woman",
@@ -18037,6 +18426,11 @@
         "Specter"
       ],
       "raiseSpirit": "Specter"
+    },
+    "environmentTraits": {
+      "sunSensitive": true,
+      "fly": 60,
+      "darkvision": 120
     }
   },
   "Wyvern": {
@@ -18136,6 +18530,9 @@
         "Bite",
         "Stinger"
       ]
+    },
+    "environmentTraits": {
+      "fly": 80
     }
   },
   "Xorn": {
@@ -18218,6 +18615,9 @@
         "Claw",
         "Bite"
       ]
+    },
+    "environmentTraits": {
+      "burrow": 20
     }
   },
   "Young Silver Dragon": {
@@ -18330,7 +18730,12 @@
         "shared": "Cold Breath",
         "repeatSave": true
       }
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 80,
+      "darkvision": 120,
+      "blindsight": 30
+    }
   },
   "Zombie": {
     "name": "Zombie",
@@ -18391,6 +18796,9 @@
     ],
     "encounterRules": {
       "fortitude": true
+    },
+    "environmentTraits": {
+      "darkvision": 60
     }
   },
   "Abomination": {
@@ -18544,6 +18952,9 @@
         "save": "Constitution",
         "dc": 16
       }
+    },
+    "environmentTraits": {
+      "darkvision": 60
     }
   },
   "Anduin Wrynn": {
@@ -18842,7 +19253,27 @@
         "strike": true,
         "speed": 0.5
       }
-    ]
+    ],
+    "environmentTraits": {
+      "climb": 40,
+      "fly": 40,
+      "blindsight": 120,
+      "sunSensitive": true,
+      "sunDamage": 20,
+      "shadowEscape": true
+    },
+    "encounterRules": {
+      "aura": {
+        "kind": "end",
+        "damage": [
+          [
+            "2d8",
+            "Psychic"
+          ]
+        ],
+        "radius": 20
+      }
+    }
   },
   "Death Knight": {
     "name": "Death Knight",
@@ -18933,7 +19364,8 @@
         "half": true,
         "radius": 20,
         "range": 120,
-        "recharge": 5
+        "recharge": 5,
+        "sight": true
       },
       {
         "name": "Fell Word",
@@ -18950,7 +19382,8 @@
         "drain": "reduce",
         "shape": "single",
         "timing": "legendary",
-        "once": true
+        "once": true,
+        "sight": true
       }
     ],
     "reactions": [
@@ -18977,6 +19410,9 @@
         "allies": true,
         "radius": 60
       }
+    },
+    "environmentTraits": {
+      "darkvision": 120
     }
   },
   "Death Knight Aspirant": {
@@ -19065,7 +19501,8 @@
         "half": true,
         "radius": 20,
         "range": 120,
-        "recharge": 5
+        "recharge": 5,
+        "sight": true
       }
     ],
     "reactions": [
@@ -19083,6 +19520,9 @@
         "allies": true,
         "radius": 60
       }
+    },
+    "environmentTraits": {
+      "darkvision": 120
     }
   },
   "Death Slaad": {
@@ -19166,6 +19606,10 @@
       "regeneration": {
         "hp": 10
       }
+    },
+    "environmentTraits": {
+      "blindsight": 60,
+      "darkvision": 60
     }
   },
   "Deathbringer Saurfang": {
@@ -19268,7 +19712,8 @@
         ],
         "half": true,
         "range": 120,
-        "recharge": 5
+        "recharge": 5,
+        "sight": true
       },
       {
         "timing": "legendary",
@@ -19286,7 +19731,8 @@
         ],
         "half": true,
         "once": true,
-        "enemiesOnly": true
+        "enemiesOnly": true,
+        "sight": true
       }
     ],
     "reactions": [
@@ -19313,7 +19759,10 @@
         "strike": true,
         "speed": 0.5
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 120
+    }
   },
   "Deathspeaker High Priest": {
     "name": "Deathspeaker High Priest",
@@ -19415,6 +19864,11 @@
           ]
         ]
       }
+    },
+    "environmentTraits": {
+      "climb": 30,
+      "darkvision": 120,
+      "dimAura": 15
     }
   },
   "Edwin VanCleef": {
@@ -19600,7 +20054,8 @@
         "range": 120,
         "recharge": 5,
         "condition": "Stunned",
-        "successCondition": "Poisoned"
+        "successCondition": "Poisoned",
+        "sight": true
       },
       {
         "name": "Pungent Blight",
@@ -19640,7 +20095,10 @@
         "name": "Inhale Blight",
         "kind": "inhale"
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Foreman Rhahk’Zor": {
     "name": "Foreman Rhahk’Zor",
@@ -19731,7 +20189,10 @@
         ],
         "uses": 1
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Frost Wyrm": {
     "name": "Frost Wyrm",
@@ -19872,6 +20333,12 @@
         "kind": "suppress",
         "radius": 60
       }
+    },
+    "environmentTraits": {
+      "burrow": 30,
+      "fly": 80,
+      "blindsight": 60,
+      "darkvision": 120
     }
   },
   "Gilnid": {
@@ -19944,7 +20411,10 @@
         "kind": "repair",
         "name": "Repair Prototype"
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Goblin Hexer": {
     "name": "Goblin Hexer",
@@ -20004,7 +20474,10 @@
         "kind": "jinx",
         "dc": 13
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 60
+    }
   },
   "Green Dragonflight Dragon (Gargantuan)": {
     "name": "Green Dragonflight Dragon (Gargantuan)",
@@ -20098,7 +20571,13 @@
         "strike": true,
         "speed": 0.5
       }
-    ]
+    ],
+    "environmentTraits": {
+      "climb": 40,
+      "fly": 80,
+      "blindsight": 30,
+      "darkvision": 120
+    }
   },
   "Green Dragonflight Dragon (Huge)": {
     "name": "Green Dragonflight Dragon (Huge)",
@@ -20192,7 +20671,13 @@
         "strike": true,
         "speed": 0.5
       }
-    ]
+    ],
+    "environmentTraits": {
+      "climb": 40,
+      "fly": 80,
+      "blindsight": 30,
+      "darkvision": 120
+    }
   },
   "Jaina Proudmoore": {
     "name": "Jaina Proudmoore",
@@ -20309,7 +20794,8 @@
         "range": 60,
         "recharge": 5,
         "replace": "Ice Shard",
-        "attacks": 2
+        "attacks": 2,
+        "sight": true
       },
       {
         "name": "Ice Prison",
@@ -20322,7 +20808,8 @@
         "condition": "Petrified",
         "replace": "Ice Shard",
         "attacks": 2,
-        "expires": "end"
+        "expires": "end",
+        "sight": true
       },
       {
         "name": "Frost Nova",
@@ -20522,7 +21009,8 @@
         "once": true,
         "condition": "Cursed",
         "expires": "end",
-        "enemiesOnly": true
+        "enemiesOnly": true,
+        "sight": true
       }
     ],
     "encounterRules": {
@@ -20550,7 +21038,11 @@
           ]
         }
       }
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 40,
+      "truesight": 120
+    }
   },
   "Lich King Arthas": {
     "name": "Lich King Arthas",
@@ -20720,6 +21212,9 @@
         "allies": true,
         "radius": 5280
       }
+    },
+    "environmentTraits": {
+      "truesight": 120
     }
   },
   "Lord Marrowgar": {
@@ -20884,6 +21379,10 @@
           ]
         ]
       }
+    },
+    "environmentTraits": {
+      "fly": 40,
+      "truesight": 60
     }
   },
   "Nerubian Crypt Fiend": {
@@ -20982,11 +21481,16 @@
               "Necrotic"
             ]
           ]
-        }
+        },
+        "sight": true
       }
     ],
     "encounterRules": {
       "fortitude": true
+    },
+    "environmentTraits": {
+      "climb": 30,
+      "darkvision": 120
     }
   },
   "Onyxia": {
@@ -21112,18 +21616,23 @@
         "once": true,
         "leavesZone": {
           "radius": 10,
-          "damage": [
-            [
-              "1d4",
-              "Fire"
-            ]
-          ],
+          "damage": [],
           "name": "Molten Ground",
           "duration": 10,
-          "trigger": "end"
-        }
+          "trigger": "end",
+          "ground": true,
+          "difficult": true,
+          "condition": "Burning"
+        },
+        "sight": true
       }
-    ]
+    ],
+    "environmentTraits": {
+      "climb": 40,
+      "fly": 80,
+      "blindsight": 60,
+      "darkvision": 120
+    }
   },
   "Plague-Dog": {
     "name": "Plague-Dog",
@@ -21232,6 +21741,9 @@
       "templates": [
         "Zombie"
       ]
+    },
+    "environmentTraits": {
+      "darkvision": 60
     }
   },
   "Plagueworks Ooze": {
@@ -21306,6 +21818,10 @@
           "Acid"
         ]
       ]
+    },
+    "environmentTraits": {
+      "climb": 20,
+      "blindsight": 60
     }
   },
   "Prince Keleseth": {
@@ -21411,7 +21927,8 @@
           "undead"
         ],
         "timing": "bonus_action",
-        "shape": "single"
+        "shape": "single",
+        "sight": true
       },
       {
         "name": "Beguile",
@@ -21426,7 +21943,8 @@
         "targetType": "humanoid",
         "shape": "single",
         "timing": "legendary",
-        "once": true
+        "once": true,
+        "sight": true
       }
     ],
     "legendaryOptions": [
@@ -21440,6 +21958,13 @@
     ],
     "encounterRules": {
       "prince": 1
+    },
+    "environmentTraits": {
+      "climb": 40,
+      "fly": 40,
+      "blindsight": 120,
+      "sunSensitive": true,
+      "sunDamage": 20
     }
   },
   "Prince Taldaram": {
@@ -21572,7 +22097,8 @@
           "undead"
         ],
         "timing": "bonus_action",
-        "shape": "single"
+        "shape": "single",
+        "sight": true
       },
       {
         "name": "Beguile",
@@ -21587,7 +22113,8 @@
         "targetType": "humanoid",
         "shape": "single",
         "timing": "legendary",
-        "once": true
+        "once": true,
+        "sight": true
       }
     ],
     "legendaryOptions": [
@@ -21601,6 +22128,13 @@
     ],
     "encounterRules": {
       "prince": 2
+    },
+    "environmentTraits": {
+      "climb": 40,
+      "fly": 40,
+      "blindsight": 120,
+      "sunSensitive": true,
+      "sunDamage": 20
     }
   },
   "Prince Valanar": {
@@ -21710,7 +22244,8 @@
           "undead"
         ],
         "timing": "bonus_action",
-        "shape": "single"
+        "shape": "single",
+        "sight": true
       },
       {
         "name": "Beguile",
@@ -21725,7 +22260,8 @@
         "targetType": "humanoid",
         "shape": "single",
         "timing": "legendary",
-        "once": true
+        "once": true,
+        "sight": true
       },
       {
         "name": "Kinetic Bomb",
@@ -21768,7 +22304,8 @@
             "condition": "Prone",
             "push": 10
           }
-        }
+        },
+        "sight": true
       }
     ],
     "legendaryOptions": [
@@ -21782,6 +22319,13 @@
     ],
     "encounterRules": {
       "prince": 3
+    },
+    "environmentTraits": {
+      "climb": 40,
+      "fly": 40,
+      "blindsight": 120,
+      "sunSensitive": true,
+      "sunDamage": 20
     }
   },
   "Professor Putricide, Phase 1": {
@@ -21880,9 +22424,11 @@
           "cap": 30,
           "save": "Constitution",
           "dc": 20,
-          "half": true
+          "half": true,
+          "ground": true
         },
-        "timing": "bonus_action"
+        "timing": "bonus_action",
+        "sight": true
       },
       {
         "name": "Spawn Volatile Ooze",
@@ -21901,7 +22447,8 @@
           ],
           "chase": "acid",
           "unlock": "Spawn Gas Cloud"
-        }
+        },
+        "sight": true
       },
       {
         "name": "Spawn Gas Cloud",
@@ -21932,7 +22479,10 @@
           "unlock": "Spawn Volatile Ooze"
         }
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 120
+    }
   },
   "Professor Putricide, Phase 2": {
     "name": "Professor Putricide, Phase 2",
@@ -22016,7 +22566,8 @@
         "recharge": 4,
         "condition": "Poisoned",
         "points": 3,
-        "expires": "end"
+        "expires": "end",
+        "sight": true
       },
       {
         "name": "Mutated Slime",
@@ -22037,9 +22588,11 @@
           "cap": 30,
           "save": "Constitution",
           "dc": 20,
-          "half": true
+          "half": true,
+          "ground": true
         },
-        "timing": "bonus_action"
+        "timing": "bonus_action",
+        "sight": true
       },
       {
         "name": "Malleable Goo",
@@ -22063,7 +22616,10 @@
         "name": "Bounding Enthusiasm",
         "kind": "charge"
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 120
+    }
   },
   "Pustulating Horror": {
     "name": "Pustulating Horror",
@@ -22157,6 +22713,9 @@
         "radius": 15,
         "half": true
       }
+    },
+    "environmentTraits": {
+      "darkvision": 60
     }
   },
   "Questing Knight": {
@@ -22357,7 +22916,8 @@
         ],
         "enemiesOnly": true,
         "damage": [],
-        "spawnOnEnd": "Plagueworks Ooze"
+        "spawnOnEnd": "Plagueworks Ooze",
+        "sight": true
       }
     ],
     "encounterRules": {
@@ -22374,8 +22934,12 @@
         ],
         "growth": 5,
         "name": "Ooze Flood",
-        "condition": "Speed -10"
+        "condition": "Speed -10",
+        "ground": true
       }
+    },
+    "environmentTraits": {
+      "darkvision": 60
     }
   },
   "Scout Captain": {
@@ -22473,7 +23037,10 @@
         "name": "Aim",
         "kind": "aim"
       }
-    ]
+    ],
+    "environmentTraits": {
+      "climb": 30
+    }
   },
   "Servant of the Throne": {
     "name": "Servant of the Throne",
@@ -22567,7 +23134,10 @@
         "range": 30,
         "uses": 3
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 120
+    }
   },
   "Sindragosa": {
     "name": "Sindragosa",
@@ -22745,7 +23315,8 @@
               "Cold"
             ]
           ]
-        }
+        },
+        "sight": true
       }
     ],
     "reactions": [
@@ -22776,6 +23347,12 @@
         "kind": "suppress",
         "radius": 60
       }
+    },
+    "environmentTraits": {
+      "burrow": 30,
+      "fly": 80,
+      "blindsight": 60,
+      "darkvision": 120
     }
   },
   "Sister Svalna": {
@@ -22863,9 +23440,14 @@
         "radius": 20,
         "range": 120,
         "enemiesOnly": true,
-        "repeat": 2
+        "repeat": 2,
+        "sight": true
       }
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 120,
+      "truesight": 120
+    }
   },
   "Sneed’s Shredder": {
     "name": "Sneed’s Shredder",
@@ -22939,7 +23521,8 @@
         "half": false,
         "range": 20,
         "recharge": 5,
-        "condition": "Frightened"
+        "condition": "Frightened",
+        "sight": true
       }
     ],
     "encounterRules": {
@@ -22947,6 +23530,10 @@
         "Goblin"
       ],
       "eject": "Goblin"
+    },
+    "environmentTraits": {
+      "lamp": 20,
+      "cone": true
     }
   },
   "Spy Master": {
@@ -23041,7 +23628,8 @@
         "radius": 20,
         "range": 30,
         "uses": 1,
-        "condition": "Blinded"
+        "condition": "Blinded",
+        "sight": true
       }
     ],
     "bonusActions": [
@@ -23049,7 +23637,10 @@
         "name": "Cunning Action (Disengage)",
         "kind": "disengage"
       }
-    ]
+    ],
+    "environmentTraits": {
+      "climb": 30
+    }
   },
   "Sylvanas Windrunner": {
     "name": "Sylvanas Windrunner",
@@ -23162,7 +23753,8 @@
           "construct",
           "undead"
         ],
-        "execute": 50
+        "execute": 50,
+        "hearing": true
       },
       {
         "name": "Veil of Darkness",
@@ -23185,8 +23777,10 @@
           "untilEnd": true,
           "save": "Constitution",
           "dc": 22,
-          "condition": "Blinded"
-        }
+          "condition": "Blinded",
+          "darkness": true
+        },
+        "sight": true
       }
     ],
     "combatTraits": [
@@ -23198,7 +23792,10 @@
         "kind": "teleport",
         "range": 30
       }
-    ]
+    ],
+    "environmentTraits": {
+      "darkvision": 150
+    }
   },
   "The Damned": {
     "name": "The Damned",
@@ -23292,6 +23889,9 @@
         "dc": 15,
         "half": true
       }
+    },
+    "environmentTraits": {
+      "darkvision": 120
     }
   },
   "Tirion Fordring": {
@@ -23471,9 +24071,14 @@
               "Psychic"
             ]
           ]
-        }
+        },
+        "sight": true
       }
-    ]
+    ],
+    "environmentTraits": {
+      "fly": 60,
+      "truesight": 120
+    }
   },
   "Vampire Nightbringer": {
     "name": "Vampire Nightbringer",
@@ -23566,7 +24171,20 @@
         "Bite",
         "Shadow Strike"
       ]
-    }
+    },
+    "environmentTraits": {
+      "fly": 30,
+      "darkvision": 120,
+      "sunSensitive": true,
+      "sunDamage": 10,
+      "shadowStealth": true
+    },
+    "bonusActions": [
+      {
+        "name": "Shadow Stealth",
+        "kind": "hide"
+      }
+    ]
   },
   "Vampire Umbral Lord": {
     "name": "Vampire Umbral Lord",
@@ -23674,7 +24292,8 @@
           "undead"
         ],
         "timing": "bonus_action",
-        "shape": "single"
+        "shape": "single",
+        "sight": true
       },
       {
         "name": "Beguile",
@@ -23688,7 +24307,8 @@
         "repeatSave": false,
         "shape": "single",
         "timing": "legendary",
-        "once": true
+        "once": true,
+        "sight": true
       }
     ],
     "legendaryOptions": [
@@ -23699,7 +24319,17 @@
         "speed": 0.5,
         "strike": true
       }
-    ]
+    ],
+    "environmentTraits": {
+      "climb": 40,
+      "fly": 40,
+      "blindsight": 120,
+      "sunSensitive": true,
+      "sunDamage": 20,
+      "waterDamage": 20,
+      "shadowEscape": true,
+      "lair": true
+    }
   },
   "Vengeful Geist": {
     "name": "Vengeful Geist",
@@ -23783,7 +24413,11 @@
         "movementCost": 10,
         "recharge": 4
       }
-    ]
+    ],
+    "environmentTraits": {
+      "climb": 40,
+      "darkvision": 60
+    }
   },
   "Warrior Commander": {
     "name": "Warrior Commander",

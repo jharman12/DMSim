@@ -93,8 +93,11 @@ def calcMoveHexes(actor, map_obj, type=None):
     speed = int(movement(actor) / 5)
     limit = speed * 2 if type == 'dash' else speed
 
-    # Convert wall coord-tuples to _coord_idx indices for fast BFS lookup
-    wall_idx_set = {map_obj._coord_idx[c] for c in walls if c in map_obj._coord_idx}
+    from engine.environment import costs, weighted
+    if weighted(map_obj) or walls:
+        reachable = costs(actor, map_obj, limit)
+        return [i for i in reachable if can_place_footprint(coords[i], get_size_cat(actor), map_obj, actor)]
+
 
     cost = {start: 0}
     queue = deque([start])
@@ -104,7 +107,7 @@ def calcMoveHexes(actor, map_obj, type=None):
         if cost[cur] >= limit:
             continue
         for nb in map_obj._neighbors_of(coords[cur]):
-            if nb not in cost and nb not in wall_idx_set and allowed(actor, coords[nb], map_obj):
+            if nb not in cost and allowed(actor, coords[nb], map_obj):
                 cost[nb] = cost[cur] + 1
                 queue.append(nb)
 
@@ -122,7 +125,7 @@ def calcMoveHexes(actor, map_obj, type=None):
     ]
 
 
-def _bfs_cost_from(source_idx, map_obj, ignore_occupants=True):
+def _bfs_cost_from(source_idx, map_obj, ignore_occupants=True, *, actor=None):
     """Return a dict {hex_idx: BFS_steps} for every hex reachable from source_idx,
     routing around walls.  Occupants are ignored (pass-through) so this gives the
     true wall-aware path distance from any hex to source_idx.
@@ -134,6 +137,10 @@ def _bfs_cost_from(source_idx, map_obj, ignore_occupants=True):
 
     coords = map_obj._coord_list
     walls = getattr(map_obj, 'walls', set())
+    if actor is not None:
+        from engine.environment import flying, profile, tiles
+        if not flying(actor, map_obj) and not profile(actor).get('burrow'):
+            walls = walls.union(tiles(map_obj, 'Loose earth'))
     if ignore_occupants:
         # Walls can be edited in-place. Keep a snapshot rather than relying on
         # callers to increment a revision number for every edit and undo.
@@ -181,9 +188,16 @@ def coordWithinReach(actorCoord, targetCoord, reach, map_obj):
 
     start_idx  = map_obj._coord_idx[actorCoord]
     target_idx = map_obj._coord_idx[targetCoord]
-    speed      = int(actor.speed / 5)
+    from engine.environment import weighted
+    from engine.rules import movement
+    speed = int(movement(actor) / 5)
 
-    dest_idx = _bfs_path_dest(start_idx, target_idx, speed, map_obj)
+    if weighted(map_obj):
+        distances = _bfs_cost_from(target_idx, map_obj, actor=actor)
+        dest_idx = min(calcMoveHexes(actor, map_obj), key=lambda i: distances.get(i, float('inf')),
+                       default=start_idx)
+    else:
+        dest_idx = _bfs_path_dest(start_idx, target_idx, speed, map_obj)
     if dest_idx is None:
         return actorCoord  # Surrounded by walls — can't move toward target
 
@@ -214,9 +228,16 @@ def moveWithingReach(actor, target, reach, map_obj):
 
     start_idx  = map_obj._coord_idx[actorCoord]
     target_idx = map_obj._coord_idx[targetCoord]
-    speed      = int(actor.speed / 5)
+    from engine.environment import weighted
+    from engine.rules import movement
+    speed = int(movement(actor) / 5)
 
-    dest_idx = _bfs_path_dest(start_idx, target_idx, speed, map_obj)
+    if weighted(map_obj):
+        distances = _bfs_cost_from(target_idx, map_obj, actor=actor)
+        dest_idx = min(calcMoveHexes(actor, map_obj), key=lambda i: distances.get(i, float('inf')),
+                       default=start_idx)
+    else:
+        dest_idx = _bfs_path_dest(start_idx, target_idx, speed, map_obj)
     if dest_idx is None:
         return  # No path around walls
 

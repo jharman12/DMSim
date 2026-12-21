@@ -1,5 +1,5 @@
 """Shared attack, interrupt and movement rules. Distances on the board are in hexes."""
-from engine import rules, lifecycle
+from engine import rules, lifecycle, environment
 from engine.dice import rollDice, rollSave
 from engine.size_utils import (actor_to_actor_distance as distance, get_actor_anchor,
                                actor_min_distance, get_size_cat, compute_footprint, can_place_footprint)
@@ -44,20 +44,24 @@ def attack(actor, target, grid, modifier, melee, roller=rollDice):
     effects = getattr(actor, 'timedEffects', {})
     victim = getattr(target, 'timedEffects', {})
     traits = getattr(actor, 'traits', ())
+    if grid.walls and not environment.clear_path(grid, get_actor_anchor(actor, grid), get_actor_anchor(target, grid)):
+        return False, False, False
     close = distance(actor, target, grid) <= 1
-    advantage = (lifecycle.aura(actor, grid, 'marshal') or 'Inhaled' in effects
+    advantage = (not environment.sees(target, actor, grid)
+                 or lifecycle.aura(actor, grid, 'marshal') or 'Inhaled' in effects
                  or getattr(actor, 'aimed', False) or getattr(target, 'restrained', [])
-                 or bool({'Blinded', 'Restrained', 'Stunned', 'Paralyzed', 'Petrified'} & victim.keys())
-                 or 'Invisible' in effects or 'Unconscious' in victim
+                 or bool({'Restrained', 'Stunned', 'Paralyzed', 'Petrified'} & victim.keys())
+                 or 'Unconscious' in victim
                  or ('Prone' in victim and close)
                  or ('Blood Frenzy' in traits and target.health < target.maxHealth))
     if 'Pack Tactics' in traits:
         advantage = advantage or any(
             ally is not actor and ally.alive and ally.health > 0 and not rules.incapacitated(ally)
             and distance(ally, target, grid) <= 1 for ally in side(actor, grid))
-    disadvantage = (bool({'Poisoned', 'Blinded', 'Frightened', 'Sap', 'Prone', 'Restrained'} & effects.keys())
-                    or getattr(actor, 'restrained', []) or 'Invisible' in victim or ('Prone' in victim and not close))
-    actor.aimed = False
+    disadvantage = (environment.sun_penalty(actor, grid) or not environment.sees(actor, target, grid)
+                    or bool({'Poisoned', 'Frightened', 'Sap', 'Prone', 'Restrained'} & effects.keys())
+                    or getattr(actor, 'restrained', []) or ('Prone' in victim and not close))
+    actor.hidden = actor.aimed = False
     rules.clear(actor, 'Sap')
     mode = int(bool(advantage)) - int(bool(disadvantage))
     dice = roller(1 + abs(mode), 20, grid, 'Attack' + {0: '', 1: ' with advantage',
@@ -125,14 +129,15 @@ def movement_reactions(mover, grid, footprint):
     from engine.combat import takeReaction
     entering = []
     for foe in list(grid.enemy if mover in grid.party else grid.party):
-        if not can_react(foe):
+        if not can_react(foe) or not environment.sees(foe, mover, grid):
             continue
         before = distance(foe, mover, grid) * 5
         after = min(actor_min_distance(grid._coord_idx[c], foe, grid) for c in footprint) * 5
         if any(r['kind'] == 'reach' and before > r['range'] >= after
                for r in getattr(foe, 'reactions', [])):
             entering.append(foe)
-        if (not getattr(mover, 'disengaged', False) and 'Flyby' not in getattr(mover, 'traits', ())
+        flyby = 'Flyby' in getattr(mover, 'traits', ()) and environment.flying(mover, grid)
+        if (not getattr(mover, 'disengaged', False) and not flyby
                 and any(w.attackType == 'Melee' and before <= w.range < after for w in foe.weaponList)):
             takeReaction(foe, grid, mover)
             if mover.health <= 0 or not rules.movement(mover) or rules.incapacitated(mover):
@@ -163,6 +168,7 @@ def counterspell(caster, grid):
             continue
         for spec in getattr(foe, 'reactions', []):
             if (spec['kind'] != 'counterspell' or distance(foe, caster, grid) > 12
+                    or not environment.sees(foe, caster, grid)
                     or not rules.spend(foe, spec['name'])):
                 continue
             foe.reaction = 0
@@ -180,7 +186,11 @@ def bonus(actor, grid, spec, coord=None):
     kind = spec['kind']
     if not rules.available(actor, spec['name']):
         return False
-    if kind == 'inhale':
+    if kind == 'hide':
+        if not environment.can_hide(actor, grid):
+            return False
+        actor.hidden = True
+    elif kind == 'inhale':
         from engine.special import heal
         if not rules.spend(actor, spec['name']):
             return False
@@ -217,11 +227,14 @@ def bonus(actor, grid, spec, coord=None):
             speed = spec['range'] // 5
             cells = [i for i, c in enumerate(grid._coord_list)
                      if grid.distanceCalc(origin, i) <= speed and allowed(actor, c, grid)
+                     and environment.sight_to(actor, c, grid)
                      and can_place_footprint(c, get_size_cat(actor), grid, actor)
                      and not set(compute_footprint(c, get_size_cat(actor), grid)).intersection(grid.walls)]
         else:
             speed = int(rules.movement(actor) * spec.get('speed', 1) / 5)
-            cells = [i for i in calcMoveHexes(actor, grid) if grid.distanceCalc(origin, i) <= speed]
+            costs = environment.costs(actor, grid, speed) if environment.weighted(grid) else None
+            cells = [i for i in calcMoveHexes(actor, grid) if
+                     (i in costs if costs is not None else grid.distanceCalc(origin, i) <= speed)]
         if coord is not None:
             dest = grid._coord_idx.get(coord)
             if dest not in cells or dest == origin:

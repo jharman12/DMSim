@@ -1,6 +1,6 @@
 """Summons, targetable battlefield objects and timed ground effects."""
 from copy import deepcopy
-from engine import rules, lifecycle
+from engine import rules, lifecycle, environment
 from engine.dice import rollDice
 from engine.size_utils import (get_actor_anchor, get_actor_anchor_index, actor_min_distance,
                                actor_to_actor_distance, compute_footprint, get_size_cat, hex_count)
@@ -79,8 +79,8 @@ def place(owner, grid, actor, center, radius):
         actor.name = f'{actor.catalog_name} #{actor.actor_id}'
         while actor.name in names:
             actor.name += '+'
-        actor.maxSpeed = actor.speed
         (grid.party if owner in grid.party else grid.enemy).append(actor)
+        environment.prepare_actor(actor, grid)
         if not hasattr(grid, 'newActors'):
             grid.newActors = []
         grid.newActors.append(actor)
@@ -273,6 +273,8 @@ def touch(actor, grid, when='enter'):
         if any(z['seen'].get(key) == serial for z in grid.hazards):
             continue
         zone['seen'][key] = serial
+        if spec.get('ground') and environment.flying(actor, grid):
+            continue
         lifecycle.pulse(zone['owner'], actor, grid, spec)
 
 
@@ -339,7 +341,8 @@ def suggest(owner, grid, spec):
     target = min(foes, key=lambda a: actor_to_actor_distance(owner, a, grid))
     cells = [i for i, c in enumerate(grid._coord_list)
              if grid.distanceCalc(origin, i)*5 <= spec['range'] and c not in grid.walls
-             and (not spec.get('create') or not grid.arrayCenters[c])]
+             and (not spec.get('create') or not grid.arrayCenters[c])
+             and (not spec.get('sight') or environment.sight_to(owner, c, grid))]
     if not cells:
         return 0, None, []
     aim = min(cells, key=lambda i: actor_min_distance(i, target, grid))

@@ -1,5 +1,5 @@
 """Special actions share targeting, resource checks and resolution in both modes."""
-from engine import rules, tactics, battlefield, lifecycle
+from engine import rules, tactics, battlefield, lifecycle, environment
 from engine.dice import rollSave, rollDice
 from engine.size_utils import get_actor_anchor_index, actor_to_actor_distance
 from engine.targeting import hex_calc_hexes
@@ -14,6 +14,8 @@ def area(actor, grid, spec, aim):
     if shape == 'emanation':
         aim = origin
     if aim is None or not 0 <= aim < len(grid._coord_list):
+        return []
+    if spec.get('sight') and not environment.sight_to(actor, grid._coord_list[aim], grid):
         return []
     radius = spec.get('radius', 0) // 5
     if shape == 'line':
@@ -50,6 +52,10 @@ def victims(actor, grid, spec, indices):
             continue
         if target is actor and spec['shape'] != 'sphere':
             continue
+        if spec.get('sight') and spec['shape'] == 'single' and not environment.sees(actor, target, grid):
+            continue
+        if spec.get('hearing') and not environment.can_hear(target, actor, grid):
+            continue
         if spec.get('enemiesOnly') and target in allies:
             continue
         if getattr(target, 'creatureType', '') in spec.get('exclude', []):
@@ -76,7 +82,8 @@ def suggest(actor, grid, spec):
         # Score only occupied cells for each possible center.
         occupied = [i for i, c in enumerate(grid._coord_list) if grid.arrayCenters[c]]
         aims = [i for i in range(len(grid._coord_list))
-                if grid.distanceCalc(origin, i) * 5 <= spec['range']]
+                if grid.distanceCalc(origin, i) * 5 <= spec['range']
+                and (not spec.get('sight') or environment.sight_to(actor, grid._coord_list[i], grid))]
     parts = rules.roll_parts(spec.get('damage', []), grid, average=True)
     best = (0, None, [])
     for aim in sorted(aims):

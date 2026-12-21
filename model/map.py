@@ -31,6 +31,8 @@ class Map:
         self.enemy = enemyList
         self.walls: set = set()           # (col, row) coord tuples for impassable wall hexes
         self.wall_data: dict = {}         # coord → {'hp': None, 'ac': None, 'color': '#707070', 'destructible': False}
+        from engine.environment import load
+        load(self, {})
         self.persistent_spells: list = [] # active PersistentSpell zones
         self.populateMap(self.party, self.enemy)
         
@@ -41,6 +43,9 @@ class Map:
  
     def __setstate__(self, state):
         self.__dict__.update(state)
+        if 'environment' not in state:
+            from engine.environment import load
+            load(self, {})
         # Older .dmsave files predate reverse coordinate indices and wall metadata.
         self.__dict__.setdefault("wall_data", {})
         self.__dict__.setdefault("walls", set())
@@ -78,7 +83,12 @@ class Map:
             if c in walls or (occupant != '' and occupant is not mover):
                 return False
 
-        from engine import rules, tactics
+        from engine import rules, tactics, environment
+        cost = distance
+        if not forced and (walls or environment.weighted(self)):
+            cost = environment.costs(mover, self, budget_hexes, coordIndex).get(coordIndex)
+            if cost is None:
+                return False
         entering = []
         if not forced and moverCoord != coord:
             if not tactics.allowed(mover, coord, self) or not rules.movement(mover):
@@ -101,6 +111,7 @@ class Map:
         for c in new_footprint:
             self.arrayCenters[c] = mover
         mover._anchor_coord = coord
+        mover.lastMoveCost = cost
 
         self.printCurrMap()
         if moverCoord != coord:
@@ -140,13 +151,19 @@ class Map:
             return
 
         best_coord = self._coord_list[dest_idx]
-        if self.arrayCenters.get(best_coord) not in ('', mover):
+        from engine.environment import weighted
+        if weighted(self):
+            available = calcMoveHexes(mover, self, type='dash')
+            costs = _bfs_cost_from(target_idx, self, actor=mover)
+            dest_idx = min(available, key=lambda i: costs.get(i, math.inf), default=start_idx)
+            best_coord = self._coord_list[dest_idx]
+        elif self.arrayCenters.get(best_coord) not in ('', mover):
             best_coord = self.nearestFreeHex(start_idx, dest_idx, actor=mover)
             # A crowded landing can force the nearest free neighbor past the
             # dash budget or behind a wall. Pick a reachable alternative.
             available = calcMoveHexes(mover, self, type='dash')
             if self._coord_idx[best_coord] not in available or best_coord == moverCoord:
-                costs = _bfs_cost_from(target_idx, self)
+                costs = _bfs_cost_from(target_idx, self, actor=mover)
                 best = min(available, key=lambda i: costs.get(i, math.inf), default=start_idx)
                 if best == start_idx:
                     return

@@ -50,6 +50,42 @@ class SessionRestore(unittest.TestCase):
                 w.saveEncounter()
             return pickle.loads(path.read_bytes())
 
+    def test_environment_paint_layout_and_save(self):
+        w = self.window()
+        w.show()
+        self.addCleanup(w.close)
+        self.app.processEvents()
+        w.map_view.fit_map()
+        grid = w.myEncounter.map
+        i = len(grid._coord_list) // 2
+        c = grid._coord_list[i]
+        w.light_options['Sunlight'].trigger()
+        w.environment_options['flight'].trigger()
+        w.environment_options['lair'].trigger()
+        w.brush_options['Running water'].trigger()
+        self.click_hex(w, i)
+        w.brush_options['Shade'].trigger()
+        self.click_hex(w, i)
+        self.assertIn(c, grid.terrain['Running water'])
+        self.assertIn(c, grid.terrain['Shade'])
+        w._escape_active_mode()
+        layout = json.loads(json.dumps(w._layout_data()))
+        w.brush_options['Erase'].trigger()
+        self.click_hex(w, i)
+        self.assertNotIn(c, grid.terrain['Shade'])
+        w._apply_layout(layout)
+        self.assertEqual(w._layout_data()['environment'], layout['environment'])
+        self.assertTrue(w.light_options['Sunlight'].isChecked())
+        self.assertTrue(w.environment_options['lair'].isChecked())
+        self.assertFalse(w.environment_options['flight'].isChecked())
+        with self.assertRaises(ValueError):
+            w._apply_layout(dict(layout, environment={'tiles': {'Climb': [-1]}}))
+        w.run_command()
+        self.assertFalse(w.environment_menu.isEnabled())
+        w.restore_from_save(self.save(w))
+        self.assertEqual(w._layout_data()['environment'], layout['environment'])
+        self.assertIsNone(w.map_view.terrain_brush)
+
     def test_empty_map_and_layout(self):
         w = self.window(interactiveEncounter([], [], [], 20, str(ROOT / 'App/Maps/TestingMap.webp')))
         self.assertFalse(w.start_button.isEnabled())

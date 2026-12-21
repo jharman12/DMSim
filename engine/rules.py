@@ -36,6 +36,11 @@ CLASS_SAVES = {
 
 
 def configure(actor, record):
+    actor.environmentTraits = dict(record.get('environmentTraits', {}), walk=actor.speed)
+    for key in ('fly', 'climb', 'burrow', 'swim', 'darkvision', 'blindsight', 'truesight',
+                'sunDamage', 'waterDamage', 'lamp'):
+        if type(actor.environmentTraits.get(key, 0)) is not int or actor.environmentTraits.get(key, 0) < 0:
+            raise ValueError(f'Invalid {key}')
     actor.creatureType = record.get('type', 'humanoid' if actor.is_player else '')
     for key in ('damageResistances', 'damageImmunities', 'damageVulnerabilities',
                 'conditionImmunities', 'saveProficiencies'):
@@ -122,7 +127,7 @@ def configure(actor, record):
     options = actor.reactions + actor.bonuses + actor.legendaryOptions
     for spec in options:
         valid = (('parry', 'counter', 'jinx', 'reduce', 'shield', 'halve', 'reach', 'counterspell', 'redirect')
-                 if spec in actor.reactions else ('charge', 'teleport', 'aim', 'disengage', 'barrier', 'repair', 'inhale'))
+                 if spec in actor.reactions else ('charge', 'teleport', 'aim', 'disengage', 'barrier', 'repair', 'inhale', 'hide'))
         if not spec['name'] or spec['kind'] not in valid:
             raise ValueError('Invalid reactive or bonus action')
         required = {'parry': 'ac', 'counter': 'ac', 'jinx': 'dc', 'counterspell': 'dc',
@@ -216,7 +221,8 @@ def start_turn(actor, grid):
     actor.castLevelled = actor.castBonusSpell = False
     actor.reaction = 1
     actor.disengaged = actor.aimed = actor.stood = actor.leaped = False
-    actor.legActions = getattr(actor, 'maxLegActions', 0) + int(getattr(actor, 'invoked', False))
+    actor.legActions = (getattr(actor, 'maxLegActions', 0) + int(getattr(actor, 'invoked', False))
+                        + getattr(actor, 'lairBonus', 0))
     actor.legendaryUsed = set()
     if not hasattr(actor, "wounds"):
         actor.wounds = {}
@@ -282,7 +288,7 @@ def apply_condition(target, effect, grid, source=None, spec=None):
     if spec.get('repeatSave'):
         target.repeatSaves[effect] = (spec['save'], spec['dc'], spec.get('magical', False))
     target.timedEffects[effect] = 10 if spec.get('repeatSave') else 1
-    if spec.get('escape') or effect in ('Exhaustion', 'Prone', 'Slimed'):
+    if spec.get('escape') or effect in ('Exhaustion', 'Prone', 'Slimed', 'Burning'):
         target.timedEffects[effect] = None
     target.effectSources[effect] = source
     target.effectRules[effect] = (spec, getattr(source, 'turnNumber', 0))
