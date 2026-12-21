@@ -72,12 +72,14 @@ def rollSave(actor, abilityType, dc, map_obj=None, *, magical=False, legendary=T
     else:
         roll = r.randint(1, 20)
     effects = getattr(actor, 'timedEffects', {})
-    advantage = magical and getattr(actor, 'magicResistance', False)
+    from engine.lifecycle import aura
+    advantage = ((magical and getattr(actor, 'magicResistance', False))
+                 or 'Inhaled' in effects or aura(actor, map_obj, 'marshal'))
     disadvantage = abilityType == 'Dexterity' and ('Restrained' in effects or getattr(actor, 'restrained', []))
     automatic = abilityType in ('Strength', 'Dexterity') and bool(
         {'Paralyzed', 'Stunned', 'Petrified'} & effects.keys())
     if not automatic and bool(advantage) != bool(disadvantage):
-        reason = 'Magic Resistance' if advantage else 'Restrained'
+        reason = 'Save advantage' if advantage else 'Restrained'
         roll = (max if advantage else min)(roll, rollDice(1, 20, map_obj, reason, actor.name)[0])
     mod = down_round((actor.modDict[abilityType] - 10) / 2)
     if abilityType in getattr(actor, 'saveProficiencies', ()):

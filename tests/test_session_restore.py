@@ -155,6 +155,47 @@ class SessionRestore(unittest.TestCase):
         self.assertEqual(w.turnChoice.castCoord, grid._coord_list[idx])
         self.assertFalse(w.actor.cooldowns)
 
+    def test_placed_object_and_hazard_round_trip(self):
+        from engine import battlefield
+        from engine.size_utils import get_actor_anchor_index
+        path = str(ROOT / 'actors' / 'savedObjs') + os.sep
+        name = 'Professor Putricide, Phase 1'
+        enc = interactiveEncounter(createPartyList(['Galleus'], path), [],
+              createMonsterList([name], path), 20, str(ROOT / 'App/Maps/TestingMap.webp'))
+        w = self.window(enc)
+        w.show()
+        self.addCleanup(w.close)
+        enc.sortedInitList = dict.fromkeys(enc.enemy2List + enc.party2List, 1)
+        w.controller.set_interactive_actors({name, 'Galleus'})
+        w.run_command()
+        self.app.processEvents()
+        w.map_view.fit_map()
+        grid = enc.map
+        origin = get_actor_anchor_index(w.actor, grid)
+        cells = [i for i, c in enumerate(grid._coord_list) if not grid.arrayCenters[c]
+                 and grid.distanceCalc(origin, i) == 2]
+        panel = w.turn_action_panel
+        panel.action_dropdown.setCurrentText('Spawn Volatile Ooze')
+        self.click_hex(w, cells[0])
+        w.takeTurnButton()
+        obj, = battlefield.objects(grid)
+        self.assertIn(obj, w.map_view.character_objs)
+        self.assertNotIn(obj, enc.sortedInitList)
+        self.assertEqual(obj._anchor_coord, grid._coord_list[cells[0]])
+        panel.bonus_action_dropdown.setCurrentText('Mutated Slime')
+        w.bonusSpellButton_pressed()
+        self.click_hex(w, cells[-1])
+        w.bonusTurnButton()
+        self.assertEqual(grid.hazards[0]['center'], grid._coord_list[cells[-1]])
+        w.restore_from_save(self.save(w))
+        restored = w.myEncounter
+        obj, = battlefield.objects(restored.map)
+        self.assertIn(obj, w.map_view.character_objs)
+        self.assertNotIn(obj, restored.sortedInitList)
+        self.assertIs(obj.owner, w.actor)
+        self.assertTrue(any('Mutated Slime' in key for key in w.map_view._persistent_zones))
+        self.assertFalse(w.actor.hasAction or w.actor.hasBonusAction)
+
     def test_bonus_target_save_and_restore(self):
         path = str(ROOT / 'actors' / 'savedObjs') + os.sep
         name = 'Prince Keleseth'

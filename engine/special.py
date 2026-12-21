@@ -1,5 +1,5 @@
 """Special actions share targeting, resource checks and resolution in both modes."""
-from engine import rules, tactics
+from engine import rules, tactics, battlefield, lifecycle
 from engine.dice import rollSave, rollDice
 from engine.size_utils import get_actor_anchor_index, actor_to_actor_distance
 from engine.targeting import hex_calc_hexes
@@ -46,7 +46,7 @@ def victims(actor, grid, spec, indices):
     targets = []
     for i in indices:
         target = grid.arrayCenters[grid._coord_list[i]]
-        if not target or not target.alive or target in targets:
+        if not target or not target.alive or target in targets or battlefield.covered(target):
             continue
         if target is actor and spec['shape'] != 'sphere':
             continue
@@ -64,6 +64,8 @@ def victims(actor, grid, spec, indices):
 
 def suggest(actor, grid, spec):
     """Aim at occupied hexes and at midpoints that can catch grouped targets."""
+    if spec.get('field'):
+        return battlefield.suggest(actor, grid, spec)
     origin = get_actor_anchor_index(actor, grid)
     allies = grid.party if actor in grid.party else grid.enemy
     enemies = grid.enemy if actor in grid.party else grid.party
@@ -114,6 +116,12 @@ def impact_points(actor, grid, spec, coord):
     # A volley uses separate centers. Aim the remaining shots at nearby legal
     # cells, preferring those with enemies and avoiding allies.
     yield coord
+    if spec.get('secondTarget'):
+        first = grid.arrayCenters.get(coord)
+        other = next((e for e in battlefield.enemies(actor, grid) if e is not first
+                      and actor_to_actor_distance(actor, e, grid)*5 <= spec['range']), None)
+        if other:
+            yield grid._coord_list[get_actor_anchor_index(other, grid)]
     if spec.get('points', 1) <= 1:
         return
     origin = grid._coord_idx[coord]
@@ -144,7 +152,7 @@ def drain(actor, target, amount, grid, restore=True):
     target.maxHealth = max(0, target.maxHealth - amount)
     target.health = min(target.health, target.maxHealth)
     if not target.maxHealth:
-        target.alive = 0
+        lifecycle.die(target, grid)
     if restore:
         heal(actor, amount, grid)
 
@@ -152,10 +160,32 @@ def drain(actor, target, amount, grid, restore=True):
 def resolve(actor, grid, name, coord):
     from engine.combat import takeDmg
     spec = actor.specialActions[name]
+    if spec.get('field'):
+        return battlefield.resolve(actor, grid, spec, coord)
     targets = targets_for(actor, grid, spec, coord)
     if not targets or not rules.spend(actor, name):
         return False
     safe_log(f'{actor.name} uses {name}', grid)
+    if spec.get('bounce'):
+        previous = targets[0]
+        for _ in range(spec['bounce']):
+            target = tactics.redirect(previous, grid)
+            hit, critical, _ = tactics.attack(actor, target, grid, spec['attackMod'], False)
+            if hit:
+                parts = rules.roll_parts(spec['damage'], grid, critical=critical)
+                amount = sum(rules.adjusted(target, parts).values())
+                takeDmg(actor, target, amount, grid, attack=True, kinds={k for _, k in parts})
+                if target.alive:
+                    rules.apply_condition(target, spec['condition'], grid, actor)
+            previous = next((e for e in battlefield.enemies(actor, grid) if e is not target
+                             and actor_to_actor_distance(target, e, grid)*5 <= spec['range']), None)
+            if not previous or not actor.alive:
+                break
+        return True
+    if spec.get('resetBlight'):
+        actor.inhales = 0
+    if spec.get('leavesZone'):
+        battlefield.add_zone(actor, grid, spec['leavesZone'], coord)
     if spec.get('heal'):
         allies = grid.party if actor in grid.party else grid.enemy
         eligible = [t for t in allies if t.alive and actor_to_actor_distance(actor, t, grid) * 5 <= spec['radius']]
@@ -179,9 +209,14 @@ def resolve(actor, grid, name, coord):
             elif failed or spec.get('half'):
                 damage = save_damage(target, parts, failed, spec.get('half'), spec['save'])
                 if damage:
-                    takeDmg(actor, target, damage, grid)
+                    takeDmg(actor, target, damage, grid, kinds={k for v, k in parts if v})
                     if failed and spec.get('drain'):
                         drain(actor, target, damage, grid, spec['drain'] == 'heal')
+            if not target.alive and spec.get('raiseDead') and target.creatureType == 'humanoid':
+                actor.pendingRaises.append((spec['raiseDead'], grid._coord_list[get_actor_anchor_index(target, grid)]))
+            if failed and target.alive and spec.get('object'):
+                center = grid._coord_list[get_actor_anchor_index(target, grid)]
+                battlefield.make_object(actor, grid, spec['object'], center, target, damage)
             if failed and spec.get('splashRadius'):
                 for other in grid.party + grid.enemy:
                     if (other.alive and other is not target and
@@ -190,7 +225,7 @@ def resolve(actor, grid, name, coord):
             if failed and target.alive and spec.get('push'):
                 tactics.displace(actor, target, spec['push'], grid)
             effect = spec.get('condition' if failed else 'successCondition')
-            if target.alive and effect:
+            if target.alive and effect and not spec.get('object', {}).get('bind'):
                 rules.apply_condition(target, effect, grid, actor, spec)
     if actor.alive and 'replace' in spec:
         from engine.combat import weaponAttack
@@ -203,7 +238,8 @@ def resolve(actor, grid, name, coord):
 
 
 def heal(actor, amount, grid):
-    if actor.alive and amount > 0 and not rules.has_effect_rule(actor, 'blockHealing'):
+    if (actor.alive and amount > 0 and not rules.has_effect_rule(actor, 'blockHealing')
+            and not lifecycle.aura(actor, grid, 'suppress')):
         restored = min(amount, actor.maxHealth - actor.health)
         actor.health += restored
         safe_log(f'{actor.name} regains {restored} HP', grid)
@@ -241,13 +277,13 @@ def weapon_hit(actor, target, weapon, grid, critical, *, own_turn=True, advantag
     totals = rules.adjusted(target, parts, weapon=weapon)
     damage = tactics.defend(target, sum(totals.values()), grid)
     if damage:
-        takeDmg(actor, target, damage, grid)
+        takeDmg(actor, target, damage, grid, kinds={k for k, v in totals.items() if v}, critical=critical)
     if not failed:
         return
     if target.alive and rider.get('push'):
         tactics.displace(actor, target, rider['push'], grid)
     if rider.get('executeOnKill') and target.health <= 0:
-        target.alive = 0
+        lifecycle.die(target, grid)
     if rider.get('drain'):
         drain(actor, target, min(damage, totals.get(rider['drain'], 0)), grid)
     if rider.get('heal'):
@@ -266,7 +302,13 @@ def weapon_hit(actor, target, weapon, grid, critical, *, own_turn=True, advantag
         choices = rider['randomConditions']
         effect = choices[rollDice(1, len(choices), grid)[0] - 1]
     if target.alive and effect:
+        obj = rider.get('object')
+        if obj and battlefield.make_object(actor, grid, obj, grid._coord_list[get_actor_anchor_index(target, grid)], target):
+            return
         rules.apply_condition(target, effect, grid, actor, rider)
+        if not target.alive and rider.get('exhaustionBurst'):
+            lifecycle.burst(target, grid, rider['exhaustionBurst'])
+            lifecycle.die(target, grid)
 
 
 def burst(actor, center, spec, grid):
@@ -282,7 +324,8 @@ def delayed_hits(actor, grid):
     for effect, (spec, _) in list(getattr(actor, 'effectRules', {}).items()):
         if spec.get('ongoing') and actor.alive:
             parts = rules.roll_parts(spec['ongoing'], grid)
-            takeDmg(actor.effectSources[effect], actor, sum(rules.adjusted(actor, parts).values()), grid)
+            takeDmg(actor.effectSources[effect], actor, sum(rules.adjusted(actor, parts).values()), grid,
+                    kinds={k for v, k in parts if v})
     for center, spec in actor.delayedHits:
         if center.alive:
             burst(actor, center, spec, grid)

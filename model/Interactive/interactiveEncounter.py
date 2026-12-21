@@ -189,6 +189,10 @@ class interactiveEncounter:
 
     def removeDeadActors(self):
         map = self.map
+        from engine import battlefield
+        if not hasattr(self, 'sortedInitList'):
+            return []
+        battlefield.sync(map, self.sortedInitList, self)
         totalList = map.party + map.enemy
         deadActors = [actor for actor in totalList if not actor.alive]
         if len(deadActors) >= 1:
@@ -211,7 +215,7 @@ class interactiveEncounter:
                 for coord in list(map.arrayCenters):
                     if map.arrayCenters[coord] is deadActor:
                         map.arrayCenters[coord] = ''
-                del self.sortedInitList[deadActor]
+                self.sortedInitList.pop(deadActor, None)
                 if deadActor in self.graphicsViewer.character_objs:
                     charIndex = self.graphicsViewer.character_objs.index(deadActor)
                     dead_item = self.graphicsViewer.character_items[charIndex]
@@ -225,4 +229,8 @@ class interactiveEncounter:
                 self.curTurn = 0
                 self._wrap_pending = bool(self.sortedInitList)
 
+        if self.sortedInitList and getattr(map, 'refreshTokens', False):
+            self.graphicsViewer.loadFromEncounter(self)
+            map.refreshTokens = False
+        battlefield.sync_overlays(map, self.graphicsViewer)
         return deadActors

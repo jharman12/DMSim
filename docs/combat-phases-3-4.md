@@ -1,5 +1,7 @@
 # Combat conditions and reactive abilities
 
+> This page records phases 3 and 4. See [Boss mechanics, summons and battlefield effects](combat-phases-5-6.md) for the next set of changes and current limitations.
+
 Start a new encounter to load the updated definitions. Existing encounters keep their saved actors. The user-generated flag still controls catalog filtering and removal. Both kinds of monster use the same rules.
 
 ## Taking a turn

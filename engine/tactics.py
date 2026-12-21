@@ -1,5 +1,5 @@
 """Shared attack, interrupt and movement rules. Distances on the board are in hexes."""
-from engine import rules
+from engine import rules, lifecycle
 from engine.dice import rollDice, rollSave
 from engine.size_utils import (actor_to_actor_distance as distance, get_actor_anchor,
                                actor_min_distance, get_size_cat, compute_footprint, can_place_footprint)
@@ -38,11 +38,15 @@ def redirect(target, grid):
 
 
 def attack(actor, target, grid, modifier, melee, roller=rollDice):
+    from engine.battlefield import covered
+    if covered(target):
+        return False, False, False
     effects = getattr(actor, 'timedEffects', {})
     victim = getattr(target, 'timedEffects', {})
     traits = getattr(actor, 'traits', ())
     close = distance(actor, target, grid) <= 1
-    advantage = (getattr(actor, 'aimed', False) or getattr(target, 'restrained', [])
+    advantage = (lifecycle.aura(actor, grid, 'marshal') or 'Inhaled' in effects
+                 or getattr(actor, 'aimed', False) or getattr(target, 'restrained', [])
                  or bool({'Blinded', 'Restrained', 'Stunned', 'Paralyzed', 'Petrified'} & victim.keys())
                  or 'Invisible' in effects or 'Unconscious' in victim
                  or ('Prone' in victim and close)
@@ -61,6 +65,9 @@ def attack(actor, target, grid, modifier, melee, roller=rollDice):
     natural = (min if mode < 0 else max)(dice)
     total = natural + modifier - getattr(actor, 'exhaustion', 0) * 2
     hit = natural == 20 or total >= int(target.ac)
+    if hit and getattr(target, 'altitude', 0):
+        target.altitude += 5
+        safe_log(f'{target.name} rises to {target.altitude} ft', grid)
     if hit and can_react(target):
         for spec in getattr(target, 'reactions', []):
             if spec['kind'] not in ('parry', 'counter', 'jinx') or (spec.get('melee') and not melee):
@@ -173,7 +180,15 @@ def bonus(actor, grid, spec, coord=None):
     kind = spec['kind']
     if not rules.available(actor, spec['name']):
         return False
-    if kind == 'repair':
+    if kind == 'inhale':
+        from engine.special import heal
+        if not rules.spend(actor, spec['name']):
+            return False
+        actor.inhales += 1
+        heal(actor, sum(rollDice(3, 12, grid)), grid)
+        rules.apply_condition(actor, 'Inhaled', grid, actor)
+        return True
+    elif kind == 'repair':
         from engine.special import heal
         eligible = [a for a in side(actor, grid) if a.alive and a.health < a.maxHealth
                     and getattr(a, 'creatureType', '') == 'construct' and distance(actor, a, grid) <= 1]
@@ -212,9 +227,15 @@ def bonus(actor, grid, spec, coord=None):
             if dest not in cells or dest == origin:
                 return False
         else:
-            dest = min(cells, key=lambda i: actor_min_distance(i, foe, grid), default=None)
-            if dest is None or actor_min_distance(dest, foe, grid) >= distance(actor, foe, grid):
+            choose = max if spec.get('departure') else min
+            dest = choose(cells, key=lambda i: actor_min_distance(i, foe, grid), default=None)
+            if dest is None or dest == origin or (not spec.get('departure') and
+                    actor_min_distance(dest, foe, grid) >= distance(actor, foe, grid)):
                 return False
+        if spec.get('departure'):
+            if distance(actor, foe, grid) * 5 > spec['departure']['radius']:
+                return False
+            lifecycle.burst(actor, grid, spec['departure'])
         if not grid.moveActor(actor, grid._coord_list[dest], budget_hexes=speed,
                               safe=not spec.get('strike'), forced=teleport):
             return False
@@ -237,6 +258,8 @@ def legendary(actor, grid):
     for spec in list(getattr(actor, 'specialActions', {}).values()) + getattr(actor, 'legendaryOptions', []):
         name, cost = spec['name'], spec.get('cost', 1)
         if spec.get('timing') != 'legendary' or cost > actor.legActions or not rules.available(actor, name):
+            continue
+        if spec.get('noShield') and getattr(actor, 'shieldHP', 0):
             continue
         if spec.get('once') and name in getattr(actor, 'legendaryUsed', set()):
             continue

@@ -129,7 +129,8 @@ def apply_zone_to_actor(ps: PersistentSpell, actor, map_obj) -> bool:
         parts = rules.spell_parts(ps.spell, map_obj)
         half = bool(ps.save_type) and not rollSave(actor, ps.save_type, ps.dc, map_obj, magical=True)
         from engine.special import save_damage
-        takeDmg(ps.caster, actor, save_damage(actor, parts, not half, bool(ps.save_type), ps.save_type), map_obj)
+        takeDmg(ps.caster, actor, save_damage(actor, parts, not half, bool(ps.save_type), ps.save_type),
+                map_obj, kinds={k for v, k in parts if v})
 
     elif ps.effect and ps.save_type:
         # CC-only spell — Restrained gets its own flag (actor can still act but can't move).

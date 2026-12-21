@@ -1232,6 +1232,14 @@ class CustomGraphicsView(QGraphicsView):
 
         # Collect active conditions
         conditions = []
+        if getattr(c, 'shieldHP', 0):
+            conditions.append(f'Mana Shield · {c.shieldHP} HP')
+        if getattr(c, 'phaseName', None):
+            conditions.append(c.phaseName)
+        if getattr(c, 'altitude', 0):
+            conditions.append(f'Altitude · {c.altitude} ft')
+        if getattr(c, 'invoked', False):
+            conditions.append('Invocation of Blood')
         # Persistent display conditions set by the engine (CC, Restrained, etc.)
         for cond in sorted(getattr(c, 'active_conditions', set())):
             conditions.append(f"⚡ {cond}")
@@ -2523,7 +2531,7 @@ class CustomGraphicsView(QGraphicsView):
         
         self.removeAllActors()
         for player in myEncounter.totalList:
-            if player not in myEncounter.sortedInitList:
+            if player not in myEncounter.sortedInitList and not (getattr(player, 'objectSpec', None) and player.alive):
                 continue  # Removed combatants remain in totalList for the damage summary.
             px = _get_actor_pixmap(player)
             self.addCharacterPixmap(px, player)
@@ -3506,7 +3514,9 @@ class TurnActionPanel(QWidget):
                 parts = [f"{dice} {kind}" for dice, kind in spec.get("damage", [])]
                 if spec.get("condition"):
                     parts.append(spec["condition"])
-                detail = f"{spec['shape'].title()} · DC {spec['dc']} {spec['save']}"
+                detail = (f"Attack +{spec['attackMod']} · {spec['bounce']} bounces" if spec.get('bounce')
+                          else f"Place within {spec['range']} ft" if spec.get('field')
+                          else f"{spec['shape'].title()} · DC {spec['dc']} {spec['save']}")
                 self.action_dropdown.model.item(self.action_dropdown.count() - 1).setToolTip(
                     detail + " · " + " + ".join(parts))
                 actions.remove(name)
@@ -4588,6 +4598,10 @@ class MapWidget(QMainWindow):
         for ps in active_zones:
             self.map_view.add_persistent_zone(ps.spell_name, ps.affected_hex_indices)
 
+        if getattr(self.myEncounter.map, 'hazards', None):
+            from engine.battlefield import sync_overlays
+            self.myEncounter.map.zonesChanged = True
+            sync_overlays(self.myEncounter.map, self.map_view)
         # Sync the concentration label
         self._refresh_concentration_label()
 
@@ -5003,7 +5017,10 @@ class MapWidget(QMainWindow):
             selected = targets_for(self.actor, grid, self.map_view.special_spec, choice.castCoord)
             targetsHit = [coords[get_actor_anchor_index(t, grid)] for t in selected]
         targetNames = [arrayCenters[coord].name for coord in targetsHit]
+        placement = self.map_view.spellAreaType == 'special' and self.map_view.special_spec.get('field')
         targetString = ', '.join(targetNames) if targetNames else '(no actors hit — miss)'
+        if placement:
+            targetString = f'Location {self.map_view.special_aim}'
 
         if self._targeting_bonus:
             # Write targets onto the bonus action choice object
@@ -5013,7 +5030,7 @@ class MapWidget(QMainWindow):
                 self._bonus_choice.targets = targetsHit
                 self._bonus_choice.area_coords = all_area_coords
             self.turn_action_panel.bonus_targets_label.setText(targetString)
-            if not targetsHit and getattr(self._bonus_choice, "type", None) != "bonus":
+            if not targetsHit and not placement and getattr(self._bonus_choice, "type", None) != "bonus":
                 self.turn_action_panel.log("⚔️ No actors at bonus target location — action will miss.")
             self._set_target_mode(False)
         else:
@@ -5054,7 +5071,7 @@ class MapWidget(QMainWindow):
                 self.turnChoice.targets = targetsHit
                 self.turnChoice.area_coords = all_area_coords
                 self.turn_action_panel.targets_label.setText(targetString)
-                if not targetsHit:
+                if not targetsHit and not placement:
                     self.turn_action_panel.log("⚔️ No actors at target location — action will miss.")
 
             # Targeting mode complete — deactivate the button
@@ -5320,8 +5337,9 @@ class MapWidget(QMainWindow):
             self.turnChoice.name = currAction
             if self.turnChoice.type == 'special':
                 from engine.special import targets_for
-                if not targets_for(self.actor, self.myEncounter.map,
-                                   self.actor.specialActions[currAction], self.turnChoice.castCoord):
+                spec = self.actor.specialActions[currAction]
+                if not spec.get('field') and not targets_for(
+                        self.actor, self.myEncounter.map, spec, self.turnChoice.castCoord):
                     self._map_status.showMessage("Select a valid target for this special attack.", 3000)
                     return
 

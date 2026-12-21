@@ -3,7 +3,7 @@ Combat resolution: turn AI, weapon attacks, spell casting, damage, reactions.
 No Qt imports — fully testable.
 """
 import re
-from engine import rules, special, tactics
+from engine import rules, special, tactics, lifecycle, battlefield
 from dataclasses import dataclass
 from typing import Optional
 
@@ -96,6 +96,7 @@ def _safe_move(actor, dest_coord, map_obj):
 
 
 def removeDeadActors(map_obj, sortedInitList):
+    battlefield.sync(map_obj, sortedInitList)
     totalList = map_obj.party + map_obj.enemy
     deadActors = [actor for actor in totalList if not actor.alive]
     for deadActor in deadActors:
@@ -108,7 +109,7 @@ def removeDeadActors(map_obj, sortedInitList):
         for coord in map_obj._coord_list:
             if map_obj.arrayCenters[coord] is deadActor:
                 map_obj.arrayCenters[coord] = ''
-        del sortedInitList[deadActor]
+        sortedInitList.pop(deadActor, None)
     return deadActors
 
 
@@ -125,7 +126,9 @@ def begin_turn(actor, grid):
     """Apply automatic effects once before either UI selection or AI planning."""
     from engine.persistent import apply_zone_to_actor
     rules.start_turn(actor, grid)
-    special.delayed_hits(actor, grid)
+    lifecycle.start(actor, grid)
+    if actor.alive:
+        special.delayed_hits(actor, grid)
     for zone in list(grid.persistent_spells):
         if actor.alive:
             apply_zone_to_actor(zone, actor, grid)
@@ -205,6 +208,13 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
         hTargets = 'party'
         aTargets = 'enemy'
 
+    if not interactive:
+        # A kinetic bomb can be lifted but never killed. Avoid attacking it indefinitely.
+        enemies = [i for i in enemyList if not getattr(map_obj.arrayCenters[map_obj._coord_list[i]], 'altitude', 0)
+                   and not battlefield.covered(map_obj.arrayCenters[map_obj._coord_list[i]])]
+        enemyList = enemies or enemyList
+    if not enemyList:
+        return
     myIndex = get_actor_anchor_index(actor, map_obj)
     if myIndex is None:
         myIndex = [
@@ -572,6 +582,13 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                     action_type=_spell_atype
                 ))
 
+    if 'Slimed' in getattr(actor, 'timedEffects', {}):
+        turnChoices.append(myAction('Scrape Off Slime', 'scrape', 26, 0, myCoord, myCoord, []))
+    if battlefield.nearby_remains(actor, map_obj):
+        turnChoices.append(myAction('Create Specter', 'raise_spirit', 30, 0, myCoord, myCoord, []))
+    if battlefield.merge_target(actor, map_obj):
+        turnChoices.append(myAction('Merge', 'merge', 35, 0, myCoord, myCoord, []))
+
     # --- Break Free (Restrained) ---
     # If the actor is Restrained they can spend their action trying to escape.
     # The AI will choose this if they can't meaningfully act from their current position
@@ -628,7 +645,9 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
     if not interactive:
         bonuses = [c for c in turnChoices if c.action_type == 'bonus_action']
         before = next((c for c in bonuses if c.type == 'bonus'), None)
-        if (before and actor.hasBonusAction and 'Slowed' not in actor.timedEffects
+        if any(c.type == 'special' and c.mod > 0 for c in bonuses):
+            before = None
+        if (before and actor.hasBonusAction and 'Slowed' not in actor.timedEffects and 'Goo' not in actor.timedEffects
                 and not rules.has_effect_rule(actor, 'oneActivity') and doAction(actor, map_obj, before)):
             # Extra movement changes range and legal targets.
             if before.currCoord != map_obj._coord_list[get_actor_anchor_index(actor, map_obj)]:
@@ -695,7 +714,10 @@ def _doBreakFree(actor, map_obj, turnChoice):
         mod = (max(actor.modDict[k] for k in ('Strength', 'Dexterity')) - 10) // 2
         rolls = rollDice(2 if 'Poisoned' in actor.timedEffects else 1, 20, map_obj, 'Escape', actor.name)
         if min(rolls) + mod >= dc:
+            source = actor.effectSources.get(effect)
             rules.clear(actor, effect)
+            if getattr(source, 'objectSpec', {}).get('escape'):
+                lifecycle.die(source, map_obj)
             safe_log(f'{actor.name} escapes {effect}', map_obj)
         return
     save_type, dc = actor.restrained[0], actor.restrained[1]
@@ -738,7 +760,8 @@ def doAction(actor, map_obj, turnChoice):
     if spell and budget == 'hasBonusAction':
         actor.castBonusSpell = True
     setattr(actor, budget, False)
-    if 'Slowed' in getattr(actor, 'timedEffects', {}) or rules.has_effect_rule(actor, 'oneActivity'):
+    if ('Slowed' in getattr(actor, 'timedEffects', {}) or 'Goo' in getattr(actor, 'timedEffects', {})
+            or rules.has_effect_rule(actor, 'oneActivity')):
         actor.hasAction = actor.hasBonusAction = False
     return True
 
@@ -756,6 +779,13 @@ def _resolve_action(actor, map_obj, turnChoice):
         map_obj.dashActor(actor, turnChoice.moveCoord)
         return
 
+    if turnChoice.type == 'scrape':
+        rules.clear(actor, 'Slimed')
+        return
+    if turnChoice.type == 'raise_spirit':
+        return battlefield.raise_spirit(actor, map_obj)
+    if turnChoice.type == 'merge':
+        return battlefield.merge(actor, map_obj)
     if turnChoice.type == 'break_free':
         _doBreakFree(actor, map_obj, turnChoice)
         return
@@ -814,7 +844,7 @@ def healSpellTurn(actor, turnChoice, map_obj):
 
 
 def takeHealing(actor, people, dmg, map_obj):
-    if rules.has_effect_rule(people, 'blockHealing'):
+    if rules.has_effect_rule(people, 'blockHealing') or lifecycle.aura(people, map_obj, 'suppress'):
         return
     dprint(actor.name, 'is healing', people.name, 'for', dmg)
     safe_log('\t' + actor.name + ' is healing ' + people.name + ' for ' + str(dmg), map_obj)
@@ -851,14 +881,16 @@ def castSpellTurn(actor, turnChoice, map_obj):
     if turnChoice.type == 'cc':
         peopleTargeted = [t for t in peopleTargeted if not rules.immune(t, effect)]
     peopleWhoPassedSave = []
+    attacks = {}
     save = spell['save'].split()
     if spell['attack'] == '' and save:
         peopleHit = [x for x in peopleTargeted if rollSave(x, save[0], actor.spellDC, map_obj, magical=True)]
         peopleWhoPassedSave = [x for x in peopleTargeted if x not in peopleHit]
     else:
         peopleTargeted = [tactics.redirect(t, map_obj) for t in peopleTargeted]
-        peopleHit = [x for x in peopleTargeted if tactics.attack(
-            actor, x, map_obj, int(actor.spellAttackMod), False, rollDice)[0]]
+        attacks = {x: tactics.attack(actor, x, map_obj, int(actor.spellAttackMod), False, rollDice)
+                   for x in peopleTargeted}
+        peopleHit = [x for x in peopleTargeted if attacks[x][0]]
 
     parts = rules.spell_parts(spell, map_obj)
     for person in peopleTargeted:
@@ -866,7 +898,8 @@ def castSpellTurn(actor, turnChoice, map_obj):
             total = special.save_damage(person, parts, person in peopleHit, not spell['attack'], save[0] if save else '')
             if spell['attack']:
                 total = tactics.defend(person, total, map_obj)
-            takeDmg(actor, person, total, map_obj)
+            takeDmg(actor, person, total, map_obj, kinds={k for v, k in parts if v},
+                    critical=bool(spell['attack']) and attacks[person][1])
 
     if is_concentration and spell.get('area', '') != '':
         coords = map_obj._coord_list
@@ -957,7 +990,11 @@ def weaponAttack(actor, targets, weap, map_obj, *, count=None, own_turn=True):
             sides = int(re.findall(r'\d+', weap.diceType)[0])
             dmg = sum(rollDice(int(weap.diceCount) * hit_val, sides, map_obj)) + int(weap.dmgMod)
             dmg += actor.classMeleeDmg([hit_val], 0)
-            takeDmg(actor, target, dmg, map_obj, weapon_type(weap), weapon=weap, attack=True)
+            takeDmg(actor, target, dmg, map_obj, weapon_type(weap), weapon=weap, attack=True, critical=is_crit)
+        retaliation = lifecycle.config(target).get('contact')
+        if retaliation and weap.attackType == 'Melee' and actor.alive:
+            parts = retaliation * target.mergedCount
+            lifecycle.pulse(target, actor, map_obj, dict(damage=parts))
 
 
 def weapon_type(weap):
@@ -965,13 +1002,17 @@ def weapon_type(weap):
     return types[0] if types else ''
 
 
-def takeDmg(actor, target, dmg, map_obj, damage_type='', *, weapon=None, attack=False):
+def takeDmg(actor, target, dmg, map_obj, damage_type='', *, weapon=None, attack=False, kinds=(), critical=False):
     if damage_type:
         dmg = rules.adjusted(target, [(dmg, damage_type)], weapon=weapon)[damage_type]
     if dmg > 0 and getattr(target, 'effectSources', {}).get('Cursed') is actor:
         dmg += rules.adjusted(target, [(rollDice(1, 6, map_obj)[0], 'Necrotic')])['Necrotic']
     if attack:
         dmg = tactics.defend(target, dmg, map_obj)
+    if getattr(target, 'altitude', 0) or (battlefield.covered(target) and actor is not target.effectSources['Stunned']):
+        return
+    kinds = {damage_type} if damage_type else kinds
+    dmg = lifecycle.absorb(target, dmg, map_obj, kinds)
     absorbed = min(getattr(target, 'tempHP', 0), max(0, dmg))
     if absorbed:
         target.tempHP -= absorbed
@@ -984,8 +1025,7 @@ def takeDmg(actor, target, dmg, map_obj, damage_type='', *, weapon=None, attack=
     if not target.is_player:
         target.health -= dmg
         if target.health <= 0:
-            target.alive = 0
-            dprint(target.name + ' is dead')
+            lifecycle.zero(target, map_obj, dmg, kinds, critical)
     else:
         if 'deathSaves' in target.status:
             target.deathSaves['fail'].append(1)
@@ -1000,6 +1040,8 @@ def takeDmg(actor, target, dmg, map_obj, damage_type='', *, weapon=None, attack=
                     target.status.append('deathSaves')
                     target.cc = []
 
+    if not target.alive and not getattr(target, 'deathHandled', False):
+        lifecycle.die(target, map_obj)
     if target.health <= 0:
         rules.release_grapples(map_obj)
         rules.expire_source_effects(target, map_obj, 'start')

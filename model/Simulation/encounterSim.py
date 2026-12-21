@@ -120,7 +120,11 @@ class Encounter:
             if turn:
                 tick_persistent_spells(map)
             turn += 1
-            for actor in list(sortedInitList):
+            # Summons join this round only if their initiative position has not passed.
+            map.pendingTurns = list(sortedInitList)
+            while map.pendingTurns:
+                actor = map.pendingTurns.pop(0)
+                map.currentActor = actor
                 self._check_cancel()
                 
                 if not map.enemy or not map.party:

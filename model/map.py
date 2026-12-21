@@ -106,11 +106,13 @@ class Map:
         if moverCoord != coord:
             if not forced:
                 mover.movedThisTurn = True
+            from engine.battlefield import touch
+            touch(mover, self)
             rules.release_grapples(self)
             for foe in entering:
                 if mover.health > 0:
                     takeReaction(foe, self, mover)
-            if self.graphicsViewer is not None:
+            if self.graphicsViewer is not None and mover not in getattr(self, 'newActors', []):
                 newIndex = self.convertToViewerCoords(coord)
                 fp_indices = [self.convertToViewerCoords(c) for c in new_footprint if c in self.arrayCenters]
                 self.graphicsViewer.moveActor(mover, newIndex, fp_indices)

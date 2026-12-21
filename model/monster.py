@@ -337,7 +337,10 @@ def createMonsterList(nameList, path):
             errors[name] = "Unknown monster"
             continue
         try:
-            actors.append(monster_from_record(name, monsters[name], spellbook))
+            actor = monster_from_record(name, monsters[name], spellbook)
+            actor.templates = {key: monster_from_record(key, monsters[key], spellbook)
+                               for key in actor.encounterRules.get('templates', []) if key in monsters}
+            actors.append(actor)
         except RECORD_ERRORS as exc:
             errors[name] = str(exc)
     if errors:

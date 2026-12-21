@@ -2051,7 +2051,10 @@
     ],
     "image": "/App/Monsters/Boar.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "encounterRules": {
+      "relentless": 7
+    }
   },
   "Brown Bear": {
     "name": "Brown Bear",
@@ -4325,7 +4328,15 @@
       "Prone",
       "Restrained",
       "Unconscious"
-    ]
+    ],
+    "encounterRules": {
+      "contact": [
+        [
+          "1d10",
+          "Fire"
+        ]
+      ]
+    }
   },
   "Fire Giant": {
     "name": "Fire Giant",
@@ -4898,7 +4909,18 @@
       "Charmed",
       "Exhaustion",
       "Poisoned"
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "start",
+        "radius": 5,
+        "damage": [],
+        "save": "Constitution",
+        "dc": 10,
+        "condition": "Poisoned",
+        "immuneOnSave": true
+      }
+    }
   },
   "Ghost": {
     "name": "Ghost",
@@ -5302,7 +5324,10 @@
     ],
     "image": "/App/Monsters/Giant_Boar.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "encounterRules": {
+      "relentless": 10
+    }
   },
   "Giant Centipede": {
     "name": "Giant Centipede",
@@ -6403,7 +6428,22 @@
         "onHit": {
           "condition": "Restrained",
           "noDamage": true,
-          "escape": 12
+          "escape": 12,
+          "object": {
+            "name": "Web",
+            "bind": true,
+            "ac": 10,
+            "hp": 5,
+            "escape": 12,
+            "placement": 5,
+            "vulnerable": [
+              "Fire"
+            ],
+            "immune": [
+              "Poison",
+              "Psychic"
+            ]
+          }
         },
         "recharge": 5
       }
@@ -8854,7 +8894,21 @@
         "radius": 15,
         "recharge": 6
       }
-    ]
+    ],
+    "encounterRules": {
+      "deathBurst": {
+        "radius": 5,
+        "damage": [
+          [
+            "1d8",
+            "Slashing"
+          ]
+        ],
+        "save": "Dexterity",
+        "dc": 10,
+        "half": true
+      }
+    }
   },
   "Invisible Stalker": {
     "name": "Invisible Stalker",
@@ -10356,7 +10410,21 @@
         "radius": 15,
         "recharge": 6
       }
-    ]
+    ],
+    "encounterRules": {
+      "deathBurst": {
+        "radius": 5,
+        "damage": [
+          [
+            "2d6",
+            "Fire"
+          ]
+        ],
+        "save": "Dexterity",
+        "dc": 11,
+        "half": true
+      }
+    }
   },
   "Magmin": {
     "name": "Magmin",
@@ -10418,7 +10486,21 @@
     },
     "damageImmunities": [
       "Fire"
-    ]
+    ],
+    "encounterRules": {
+      "deathBurst": {
+        "radius": 10,
+        "damage": [
+          [
+            "2d6",
+            "Fire"
+          ]
+        ],
+        "save": "Dexterity",
+        "dc": 11,
+        "half": true
+      }
+    }
   },
   "Mammoth": {
     "name": "Mammoth",
@@ -11928,7 +12010,10 @@
     ],
     "conditionImmunities": [
       "Poisoned"
-    ]
+    ],
+    "encounterRules": {
+      "fortitude": true
+    }
   },
   "Oni": {
     "name": "Oni",
@@ -12044,6 +12129,11 @@
       "Constitution": 6,
       "Wisdom": 4,
       "Charisma": 5
+    },
+    "encounterRules": {
+      "regeneration": {
+        "hp": 10
+      }
     }
   },
   "Orc": {
@@ -13887,6 +13977,14 @@
         "Spear",
         "Tail"
       ]
+    },
+    "encounterRules": {
+      "contact": [
+        [
+          "2d6",
+          "Fire"
+        ]
+      ]
     }
   },
   "Satyr": {
@@ -14382,7 +14480,12 @@
       "Frightened",
       "Paralyzed",
       "Poisoned"
-    ]
+    ],
+    "encounterRules": {
+      "regeneration": {
+        "hp": 10
+      }
+    }
   },
   "Shrieker": {
     "name": "Shrieker",
@@ -15197,7 +15300,21 @@
         "radius": 15,
         "recharge": 6
       }
-    ]
+    ],
+    "encounterRules": {
+      "deathBurst": {
+        "radius": 5,
+        "damage": [
+          [
+            "1d8",
+            "Fire"
+          ]
+        ],
+        "save": "Dexterity",
+        "dc": 10,
+        "half": true
+      }
+    }
   },
   "Stirge": {
     "name": "Stirge",
@@ -16450,6 +16567,16 @@
         "Claw",
         "Claw"
       ]
+    },
+    "encounterRules": {
+      "regeneration": {
+        "hp": 10,
+        "atZero": true,
+        "blockedBy": [
+          "Acid",
+          "Fire"
+        ]
+      }
     }
   },
   "Unicorn": {
@@ -16643,7 +16770,15 @@
     },
     "damageResistances": [
       "Necrotic"
-    ]
+    ],
+    "encounterRules": {
+      "regeneration": {
+        "hp": 20,
+        "blockedBy": [
+          "Radiant"
+        ]
+      }
+    }
   },
   "Vampire Spawn": {
     "name": "Vampire Spawn",
@@ -16734,6 +16869,14 @@
         "Claws",
         "Bite"
       ]
+    },
+    "encounterRules": {
+      "regeneration": {
+        "hp": 10,
+        "blockedBy": [
+          "Radiant"
+        ]
+      }
     }
   },
   "Veteran": {
@@ -17888,7 +18031,13 @@
       "Poisoned",
       "Prone",
       "Restrained"
-    ]
+    ],
+    "encounterRules": {
+      "templates": [
+        "Specter"
+      ],
+      "raiseSpirit": "Specter"
+    }
   },
   "Wyvern": {
     "name": "Wyvern",
@@ -18239,7 +18388,10 @@
     ],
     "conditionImmunities": [
       "Poisoned"
-    ]
+    ],
+    "encounterRules": {
+      "fortitude": true
+    }
   },
   "Abomination": {
     "name": "Abomination",
@@ -18378,7 +18530,21 @@
         "timing": "bonus_action",
         "shape": "single"
       }
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "start",
+        "radius": 20,
+        "damage": [
+          [
+            "4d6",
+            "Poison"
+          ]
+        ],
+        "save": "Constitution",
+        "dc": 16
+      }
+    }
   },
   "Anduin Wrynn": {
     "name": "Anduin Wrynn",
@@ -18803,7 +18969,15 @@
         "speed": 0.5,
         "strike": true
       }
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "marshal",
+        "type": "undead",
+        "allies": true,
+        "radius": 60
+      }
+    }
   },
   "Death Knight Aspirant": {
     "name": "Death Knight Aspirant",
@@ -18901,7 +19075,15 @@
         "ac": 4,
         "melee": true
       }
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "marshal",
+        "type": "undead",
+        "allies": true,
+        "radius": 60
+      }
+    }
   },
   "Death Slaad": {
     "name": "Death Slaad",
@@ -18979,7 +19161,12 @@
       "Cold",
       "Fire",
       "Acid"
-    ]
+    ],
+    "encounterRules": {
+      "regeneration": {
+        "hp": 10
+      }
+    }
   },
   "Deathbringer Saurfang": {
     "name": "Deathbringer Saurfang",
@@ -19216,7 +19403,19 @@
       "Exhaustion",
       "Frightened",
       "Poisoned"
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "end",
+        "radius": 15,
+        "damage": [
+          [
+            "2d10",
+            "Psychic"
+          ]
+        ]
+      }
+    }
   },
   "Edwin VanCleef": {
     "name": "Edwin VanCleef",
@@ -19344,7 +19543,22 @@
         "dmgMod": 0,
         "damageTypes": [
           "Acid"
-        ]
+        ],
+        "onHit": {
+          "condition": "Exhaustion",
+          "exhaustionBurst": {
+            "radius": 10,
+            "save": "Dexterity",
+            "dc": 19,
+            "damage": [
+              [
+                "6d10",
+                "Acid"
+              ]
+            ],
+            "half": true
+          }
+        }
       }
     ],
     "multiAttack": {
@@ -19387,6 +19601,44 @@
         "recharge": 5,
         "condition": "Stunned",
         "successCondition": "Poisoned"
+      },
+      {
+        "name": "Pungent Blight",
+        "shape": "emanation",
+        "save": "Constitution",
+        "dc": 19,
+        "half": true,
+        "resetBlight": true,
+        "timing": "bonus_action",
+        "radius": 40,
+        "damage": [
+          [
+            "10d6",
+            "Poison"
+          ]
+        ]
+      }
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "start",
+        "radius": 99999,
+        "damage": [
+          [
+            "6d6",
+            "Poison"
+          ]
+        ],
+        "save": "Constitution",
+        "dc": 19,
+        "blight": true
+      },
+      "bloat": true
+    },
+    "bonusActions": [
+      {
+        "name": "Inhale Blight",
+        "kind": "inhale"
       }
     ]
   },
@@ -19614,7 +19866,13 @@
         "speed": 0.5,
         "strike": true
       }
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "suppress",
+        "radius": 60
+      }
+    }
   },
   "Gilnid": {
     "name": "Gilnid",
@@ -20195,7 +20453,8 @@
           "Cold"
         ],
         "onHit": {
-          "condition": "Restrained"
+          "condition": "Restrained",
+          "expires": "start"
         }
       }
     ],
@@ -20264,6 +20523,32 @@
         "condition": "Cursed",
         "expires": "end",
         "enemiesOnly": true
+      }
+    ],
+    "encounterRules": {
+      "shield": 150,
+      "shieldWeapons": {
+        "Shadow Bolt": true,
+        "Paralyzing Touch": false,
+        "Frostbolt": false
+      }
+    },
+    "legendaryOptions": [
+      {
+        "name": "Deathly Teleport",
+        "timing": "legendary",
+        "kind": "teleport",
+        "range": 60,
+        "noShield": true,
+        "departure": {
+          "radius": 10,
+          "damage": [
+            [
+              "2d10",
+              "Necrotic"
+            ]
+          ]
+        }
       }
     ]
   },
@@ -20427,7 +20712,15 @@
           ]
         }
       }
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "marshal",
+        "type": "undead",
+        "allies": true,
+        "radius": 5280
+      }
+    }
   },
   "Lord Marrowgar": {
     "name": "Lord Marrowgar",
@@ -20546,7 +20839,21 @@
         "half": true,
         "radius": 60,
         "recharge": 5,
-        "condition": "Restrained"
+        "condition": "Restrained",
+        "object": {
+          "name": "Bone Spike",
+          "placement": 10,
+          "size": "Large",
+          "bind": true,
+          "ac": 17,
+          "hp": 25,
+          "immune": [
+            "Cold",
+            "Necrotic",
+            "Poison",
+            "Psychic"
+          ]
+        }
       },
       {
         "timing": "legendary",
@@ -20565,7 +20872,19 @@
         "half": true,
         "once": true
       }
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "end",
+        "radius": 10,
+        "damage": [
+          [
+            "3d6",
+            "Slashing"
+          ]
+        ]
+      }
+    }
   },
   "Nerubian Crypt Fiend": {
     "name": "Nerubian Crypt Fiend",
@@ -20642,9 +20961,33 @@
         "range": 120,
         "condition": "Restrained",
         "replace": "Claw",
-        "attacks": 2
+        "attacks": 2,
+        "object": {
+          "name": "Necrotic Web",
+          "placement": 5,
+          "bind": true,
+          "ac": 10,
+          "hp": 5,
+          "immune": [
+            "Necrotic",
+            "Poison",
+            "Psychic"
+          ],
+          "vulnerable": [
+            "Fire"
+          ],
+          "ongoing": [
+            [
+              "2d10",
+              "Necrotic"
+            ]
+          ]
+        }
       }
-    ]
+    ],
+    "encounterRules": {
+      "fortitude": true
+    }
   },
   "Onyxia": {
     "name": "Onyxia",
@@ -20766,7 +21109,19 @@
         "half": true,
         "condition": "Prone",
         "timing": "legendary",
-        "once": true
+        "once": true,
+        "leavesZone": {
+          "radius": 10,
+          "damage": [
+            [
+              "1d4",
+              "Fire"
+            ]
+          ],
+          "name": "Molten Ground",
+          "duration": 10,
+          "trigger": "end"
+        }
       }
     ]
   },
@@ -20846,7 +21201,8 @@
         ],
         "half": true,
         "radius": 30,
-        "uses": 1
+        "uses": 1,
+        "raiseDead": "Zombie"
       },
       {
         "name": "Eerie Howl",
@@ -20871,7 +21227,12 @@
     ],
     "combatTraits": [
       "Pack Tactics"
-    ]
+    ],
+    "encounterRules": {
+      "templates": [
+        "Zombie"
+      ]
+    }
   },
   "Plagueworks Ooze": {
     "name": "Plagueworks Ooze",
@@ -20936,7 +21297,16 @@
       "Grappled",
       "Prone",
       "Restrained"
-    ]
+    ],
+    "encounterRules": {
+      "merge": true,
+      "contact": [
+        [
+          "1d8",
+          "Acid"
+        ]
+      ]
+    }
   },
   "Prince Keleseth": {
     "name": "Prince Keleseth",
@@ -21067,7 +21437,10 @@
         "speed": 0.5,
         "strike": true
       }
-    ]
+    ],
+    "encounterRules": {
+      "prince": 1
+    }
   },
   "Prince Taldaram": {
     "name": "Prince Taldaram",
@@ -21225,7 +21598,10 @@
         "speed": 0.5,
         "strike": true
       }
-    ]
+    ],
+    "encounterRules": {
+      "prince": 2
+    }
   },
   "Prince Valanar": {
     "name": "Prince Valanar",
@@ -21350,6 +21726,49 @@
         "shape": "single",
         "timing": "legendary",
         "once": true
+      },
+      {
+        "name": "Kinetic Bomb",
+        "field": true,
+        "shape": "single",
+        "range": 120,
+        "recharge": 5,
+        "score": 50,
+        "create": {
+          "name": "Kinetic Bomb",
+          "ac": 13,
+          "height": 20,
+          "immune": [
+            "Acid",
+            "Bludgeoning",
+            "Cold",
+            "Fire",
+            "Force",
+            "Lightning",
+            "Necrotic",
+            "Piercing",
+            "Poison",
+            "Psychic",
+            "Radiant",
+            "Slashing",
+            "Thunder"
+          ],
+          "burst": {
+            "radius": 60,
+            "damage": [
+              [
+                "12d6",
+                "Force"
+              ]
+            ],
+            "save": "Dexterity",
+            "dc": 20,
+            "half": true,
+            "enemiesOnly": true,
+            "condition": "Prone",
+            "push": 10
+          }
+        }
       }
     ],
     "legendaryOptions": [
@@ -21360,7 +21779,10 @@
         "speed": 0.5,
         "strike": true
       }
-    ]
+    ],
+    "encounterRules": {
+      "prince": 3
+    }
   },
   "Professor Putricide, Phase 1": {
     "name": "Professor Putricide, Phase 1",
@@ -21430,6 +21852,85 @@
       {
         "name": "Bounding Enthusiasm",
         "kind": "charge"
+      }
+    ],
+    "encounterRules": {
+      "nextPhase": "Professor Putricide, Phase 2",
+      "templates": [
+        "Professor Putricide, Phase 2"
+      ]
+    },
+    "specialActions": [
+      {
+        "name": "Mutated Slime",
+        "shape": "sphere",
+        "range": 60,
+        "radius": 5,
+        "field": true,
+        "zone": {
+          "radius": 5,
+          "damage": [
+            [
+              "8d10",
+              "Poison"
+            ]
+          ],
+          "name": "Mutated Slime",
+          "growth": 5,
+          "cap": 30,
+          "save": "Constitution",
+          "dc": 20,
+          "half": true
+        },
+        "timing": "bonus_action"
+      },
+      {
+        "name": "Spawn Volatile Ooze",
+        "field": true,
+        "shape": "single",
+        "range": 15,
+        "score": 75,
+        "create": {
+          "name": "Volatile Ooze",
+          "ac": 9,
+          "hp": 90,
+          "resist": [
+            "Acid",
+            "Cold",
+            "Fire"
+          ],
+          "chase": "acid",
+          "unlock": "Spawn Gas Cloud"
+        }
+      },
+      {
+        "name": "Spawn Gas Cloud",
+        "field": true,
+        "shape": "single",
+        "range": 15,
+        "score": 70,
+        "create": {
+          "name": "Gas Cloud",
+          "ac": 9,
+          "hp": 45,
+          "resist": [
+            "Acid",
+            "Bludgeoning",
+            "Cold",
+            "Fire",
+            "Force",
+            "Lightning",
+            "Necrotic",
+            "Piercing",
+            "Poison",
+            "Psychic",
+            "Radiant",
+            "Slashing",
+            "Thunder"
+          ],
+          "chase": "gas",
+          "unlock": "Spawn Volatile Ooze"
+        }
       }
     ]
   },
@@ -21514,7 +22015,47 @@
         "range": 60,
         "recharge": 4,
         "condition": "Poisoned",
-        "points": 3
+        "points": 3,
+        "expires": "end"
+      },
+      {
+        "name": "Mutated Slime",
+        "shape": "sphere",
+        "range": 60,
+        "radius": 5,
+        "field": true,
+        "zone": {
+          "radius": 5,
+          "damage": [
+            [
+              "8d10",
+              "Poison"
+            ]
+          ],
+          "name": "Mutated Slime",
+          "growth": 5,
+          "cap": 30,
+          "save": "Constitution",
+          "dc": 20,
+          "half": true
+        },
+        "timing": "bonus_action"
+      },
+      {
+        "name": "Malleable Goo",
+        "shape": "single",
+        "range": 60,
+        "attackMod": 12,
+        "bounce": 3,
+        "damage": [
+          [
+            "3d8+6",
+            "Acid"
+          ]
+        ],
+        "condition": "Goo",
+        "shared": "Choking Gas Bombs",
+        "enemiesOnly": true
       }
     ],
     "bonusActions": [
@@ -21596,7 +22137,27 @@
         "replace": "Slam",
         "attacks": 2
       }
-    ]
+    ],
+    "encounterRules": {
+      "contact": [
+        [
+          "2d6",
+          "Poison"
+        ]
+      ],
+      "deathBurst": {
+        "damage": [
+          [
+            "8d6",
+            "Fire"
+          ]
+        ],
+        "save": "Constitution",
+        "dc": 15,
+        "radius": 15,
+        "half": true
+      }
+    }
   },
   "Questing Knight": {
     "name": "Questing Knight",
@@ -21681,7 +22242,15 @@
     "conditionImmunities": [
       "Charmed",
       "Frightened"
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "bravery",
+        "allies": true,
+        "includeSelf": true,
+        "radius": 30
+      }
+    }
   },
   "Rotface": {
     "name": "Rotface",
@@ -21757,10 +22326,17 @@
             "Acid"
           ]
         ],
-        "half": false,
+        "half": true,
         "radius": 60,
         "replace": "Claw",
-        "attacks": 2
+        "attacks": 2,
+        "condition": "Slimed",
+        "ongoing": [
+          [
+            "4d12",
+            "Acid"
+          ]
+        ]
       },
       {
         "name": "Mutated Infection",
@@ -21780,9 +22356,27 @@
           ]
         ],
         "enemiesOnly": true,
-        "damage": []
+        "damage": [],
+        "spawnOnEnd": "Plagueworks Ooze"
       }
-    ]
+    ],
+    "encounterRules": {
+      "templates": [
+        "Plagueworks Ooze"
+      ],
+      "flood": {
+        "radius": 10,
+        "damage": [
+          [
+            "3d6",
+            "Acid"
+          ]
+        ],
+        "growth": 5,
+        "name": "Ooze Flood",
+        "condition": "Speed -10"
+      }
+    }
   },
   "Scout Captain": {
     "name": "Scout Captain",
@@ -22113,6 +22707,45 @@
         "shape": "emanation",
         "timing": "legendary",
         "once": true
+      },
+      {
+        "name": "Ice Tombs",
+        "shape": "single",
+        "range": 60,
+        "save": "Constitution",
+        "dc": 22,
+        "damage": [
+          [
+            "6d8",
+            "Cold"
+          ]
+        ],
+        "half": true,
+        "condition": "Restrained",
+        "uses": 1,
+        "bloodied": true,
+        "enemiesOnly": true,
+        "secondTarget": true,
+        "object": {
+          "name": "Ice Tomb",
+          "size": "Large",
+          "placement": 10,
+          "ac": 13,
+          "hp": 27,
+          "immune": [
+            "Cold",
+            "Poison",
+            "Psychic"
+          ],
+          "bind": true,
+          "tomb": true,
+          "ongoing": [
+            [
+              "7d6",
+              "Cold"
+            ]
+          ]
+        }
       }
     ],
     "reactions": [
@@ -22137,7 +22770,13 @@
         "speed": 0.5,
         "strike": true
       }
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "suppress",
+        "radius": 60
+      }
+    }
   },
   "Sister Svalna": {
     "name": "Sister Svalna",
@@ -22302,7 +22941,13 @@
         "recharge": 5,
         "condition": "Frightened"
       }
-    ]
+    ],
+    "encounterRules": {
+      "templates": [
+        "Goblin"
+      ],
+      "eject": "Goblin"
+    }
   },
   "Spy Master": {
     "name": "Spy Master",
@@ -22518,6 +23163,30 @@
           "undead"
         ],
         "execute": 50
+      },
+      {
+        "name": "Veil of Darkness",
+        "shape": "sphere",
+        "radius": 20,
+        "range": 60,
+        "timing": "legendary",
+        "once": true,
+        "field": true,
+        "zone": {
+          "radius": 20,
+          "damage": [
+            [
+              "3d6",
+              "Psychic"
+            ]
+          ],
+          "name": "Veil of Darkness",
+          "excludeOwner": true,
+          "untilEnd": true,
+          "save": "Constitution",
+          "dc": 22,
+          "condition": "Blinded"
+        }
       }
     ],
     "combatTraits": [
@@ -22609,7 +23278,21 @@
         "kind": "reach",
         "range": 15
       }
-    ]
+    ],
+    "encounterRules": {
+      "deathBurst": {
+        "radius": 15,
+        "damage": [
+          [
+            "5d12",
+            "Necrotic"
+          ]
+        ],
+        "save": "Constitution",
+        "dc": 15,
+        "half": true
+      }
+    }
   },
   "Tirion Fordring": {
     "name": "Tirion Fordring",
@@ -22683,7 +23366,15 @@
     "conditionImmunities": [
       "Charmed",
       "Frightened"
-    ]
+    ],
+    "encounterRules": {
+      "aura": {
+        "kind": "bravery",
+        "allies": true,
+        "includeSelf": true,
+        "radius": 30
+      }
+    }
   },
   "Val’kyr Herald": {
     "name": "Val’kyr Herald",
@@ -22752,6 +23443,36 @@
     ],
     "combatTraits": [
       "Flyby"
+    ],
+    "specialActions": [
+      {
+        "name": "Severed Essence",
+        "shape": "single",
+        "range": 120,
+        "damage": [
+          [
+            "4d8",
+            "Psychic"
+          ]
+        ],
+        "save": "Charisma",
+        "dc": 19,
+        "recharge": 4,
+        "half": true,
+        "enemiesOnly": true,
+        "timing": "bonus_action",
+        "object": {
+          "name": "Spectral Echo",
+          "echo": true,
+          "placement": 30,
+          "damage": [
+            [
+              "4d8",
+              "Psychic"
+            ]
+          ]
+        }
+      }
     ]
   },
   "Vampire Nightbringer": {

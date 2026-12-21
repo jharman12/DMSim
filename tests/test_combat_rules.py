@@ -208,7 +208,16 @@ class CombatRules(unittest.TestCase):
                     a, b, grid = arena(name)
                     if spec.get('requiresGrapple'):
                         rules.apply_condition(b, 'Restrained', grid, a, dict(escape=13, grapple=10))
-                    self.assertTrue(special.resolve(a, grid, spec['name'], b._anchor_coord))
+                    coord = b._anchor_coord
+                    if spec.get('bloodied'):
+                        a.health = a.maxHealth // 2
+                    if spec.get('resetBlight'):
+                        a.inhales = 2
+                    if spec.get('create'):
+                        self.assertFalse(special.resolve(a, grid, spec['name'], coord))
+                        self.assertTrue(rules.available(a, spec['name']))
+                        coord = special.suggest(a, grid, spec)[1]
+                    self.assertTrue(special.resolve(a, grid, spec['name'], coord))
                     if spec.get('uses') == 1 or spec.get('recharge'):
                         self.assertFalse(rules.available(a, spec['name']))
 
