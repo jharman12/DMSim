@@ -1,0 +1,2354 @@
+{
+  "01A Scarlet Shield": {
+    "name": "01A Scarlet Shield",
+    "hp": 37,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "2",
+    "weaponList": [
+      {
+        "name": "Shield bash",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 6,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 2
+      }
+    ],
+    "multiAttack": {
+      "Shield bash": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "01A Scarlet Archer": {
+    "name": "01A Scarlet Archer",
+    "hp": 37,
+    "ac": 14,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/r.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "2",
+    "weaponList": [
+      {
+        "name": "Longbow",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 6,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 2
+      }
+    ],
+    "multiAttack": {
+      "Longbow": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "01B Dust Ghoul": {
+    "name": "01B Dust Ghoul",
+    "hp": 29,
+    "ac": 14,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "1",
+    "weaponList": [
+      {
+        "name": "Rake",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 6,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          1
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Rake": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "02A Scarlet Captain": {
+    "name": "02A Scarlet Captain",
+    "hp": 94,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "2",
+    "weaponList": [
+      {
+        "name": "Executioner",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 7,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Executioner": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "02A Red Guard": {
+    "name": "02A Red Guard",
+    "hp": 47,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "1",
+    "weaponList": [
+      {
+        "name": "Pike",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 6,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Pike": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "02B Corpse Runner": {
+    "name": "02B Corpse Runner",
+    "hp": 35,
+    "ac": 14,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "1",
+    "weaponList": [
+      {
+        "name": "Hook",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 6,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 1
+      }
+    ],
+    "multiAttack": {
+      "Hook": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "02B Bone Archer": {
+    "name": "02B Bone Archer",
+    "hp": 35,
+    "ac": 14,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/r.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "1",
+    "weaponList": [
+      {
+        "name": "Black arrow",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 6,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 1
+      }
+    ],
+    "multiAttack": {
+      "Black arrow": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "03A Knight Shadow": {
+    "name": "03A Knight Shadow",
+    "hp": 52,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "1",
+    "weaponList": [
+      {
+        "name": "Echoing steel",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 7,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 3
+      }
+    ],
+    "multiAttack": {
+      "Echoing steel": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "03B Banner Champion": {
+    "name": "03B Banner Champion",
+    "hp": 127,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "4",
+    "weaponList": [
+      {
+        "name": "Flagstaff",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 8,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Flagstaff": 3
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "03B Chapel Ghoul": {
+    "name": "03B Chapel Ghoul",
+    "hp": 63,
+    "ac": 14,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "2",
+    "weaponList": [
+      {
+        "name": "Claw",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 7,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Claw": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "04A Chain Warden": {
+    "name": "04A Chain Warden",
+    "hp": 131,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "5",
+    "weaponList": [
+      {
+        "name": "Anchor",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 8,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Anchor": 3
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "04A Shackled Skeleton": {
+    "name": "04A Shackled Skeleton",
+    "hp": 66,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "2",
+    "weaponList": [
+      {
+        "name": "Shackle",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 7,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Shackle": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "04B Voice of Acherus": {
+    "name": "04B Voice of Acherus",
+    "hp": 318,
+    "ac": 14,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/c.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "6",
+    "weaponList": [
+      {
+        "name": "Death coil",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 8,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 3
+      }
+    ],
+    "multiAttack": {
+      "Death coil": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "04B Iron Guard": {
+    "name": "04B Iron Guard",
+    "hp": 159,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "3",
+    "weaponList": [
+      {
+        "name": "Runeblade",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 7,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 3
+      }
+    ],
+    "multiAttack": {
+      "Runeblade": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "05A Ferry Ghoul": {
+    "name": "05A Ferry Ghoul",
+    "hp": 47,
+    "ac": 15,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "3",
+    "weaponList": [
+      {
+        "name": "Bite",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 7,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 3
+      }
+    ],
+    "multiAttack": {
+      "Bite": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "05B Drowned Captain": {
+    "name": "05B Drowned Captain",
+    "hp": 185,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "7",
+    "weaponList": [
+      {
+        "name": "Boarding axe",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 8,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 3
+      }
+    ],
+    "multiAttack": {
+      "Boarding axe": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "05B Salt Archer": {
+    "name": "05B Salt Archer",
+    "hp": 93,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/r.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "3",
+    "weaponList": [
+      {
+        "name": "Barbed bolt",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 7,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 3
+      }
+    ],
+    "multiAttack": {
+      "Barbed bolt": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "06A Rime Hound": {
+    "name": "06A Rime Hound",
+    "hp": 72,
+    "ac": 15,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "4",
+    "weaponList": [
+      {
+        "name": "Fangs",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 8,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Fangs": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "06B Nerubian Collector": {
+    "name": "06B Nerubian Collector",
+    "hp": 160,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "6",
+    "weaponList": [
+      {
+        "name": "Mandibles",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Mandibles": 3
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "06B Glass Spider": {
+    "name": "06B Glass Spider",
+    "hp": 80,
+    "ac": 15,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "3",
+    "weaponList": [
+      {
+        "name": "Stinger",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 8,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          5
+        ],
+        "dmgMod": 7
+      }
+    ],
+    "multiAttack": {
+      "Stinger": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "07A White Gargoyle": {
+    "name": "07A White Gargoyle",
+    "hp": 103,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/r.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "6",
+    "weaponList": [
+      {
+        "name": "Shale shard",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 8,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Shale shard": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "07B Bone Giant": {
+    "name": "07B Bone Giant",
+    "hp": 194,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "8",
+    "weaponList": [
+      {
+        "name": "Ossuary club",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Ossuary club": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "07B Toll Keeper": {
+    "name": "07B Toll Keeper",
+    "hp": 194,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/c.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "8",
+    "weaponList": [
+      {
+        "name": "Grave chill",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Grave chill": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "08A Scourge Infantry": {
+    "name": "08A Scourge Infantry",
+    "hp": 55,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "3",
+    "weaponList": [
+      {
+        "name": "War pick",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 8,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "War pick": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "08A Gate Abomination": {
+    "name": "08A Gate Abomination",
+    "hp": 109,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "6",
+    "weaponList": [
+      {
+        "name": "Meat hook",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Meat hook": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "08B Plague Revenant": {
+    "name": "08B Plague Revenant",
+    "hp": 364,
+    "ac": 15,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/c.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "7",
+    "weaponList": [
+      {
+        "name": "Blight flask",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          6
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Blight flask": 3
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "08B Ramp Ghoul": {
+    "name": "08B Ramp Ghoul",
+    "hp": 182,
+    "ac": 15,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "4",
+    "weaponList": [
+      {
+        "name": "Tear",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 8,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          9
+        ],
+        "dmgMod": 9
+      }
+    ],
+    "multiAttack": {
+      "Tear": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "09A Rebel Crossbowman": {
+    "name": "09A Rebel Crossbowman",
+    "hp": 66,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/r.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "5",
+    "weaponList": [
+      {
+        "name": "Quarrel",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          2
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Quarrel": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "09B Lift Dreadlord": {
+    "name": "09B Lift Dreadlord",
+    "hp": 221,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/c.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "10",
+    "weaponList": [
+      {
+        "name": "Shadow lance",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 10,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Shadow lance": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "09B Rebel Guard": {
+    "name": "09B Rebel Guard",
+    "hp": 111,
+    "ac": 17,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "5",
+    "weaponList": [
+      {
+        "name": "Halberd",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Halberd": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "10A Fallen Drakkari": {
+    "name": "10A Fallen Drakkari",
+    "hp": 84,
+    "ac": 16,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "5",
+    "weaponList": [
+      {
+        "name": "Wood axe",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Wood axe": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "10B Hollow Prophet": {
+    "name": "10B Hollow Prophet",
+    "hp": 222,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/c.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "11",
+    "weaponList": [
+      {
+        "name": "Stolen cry",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 10,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Stolen cry": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "10B Dead Berserker": {
+    "name": "10B Dead Berserker",
+    "hp": 111,
+    "ac": 17,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "5",
+    "weaponList": [
+      {
+        "name": "Cleaver",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Cleaver": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "11A Cult Assassin": {
+    "name": "11A Cult Assassin",
+    "hp": 106,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/r.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "8",
+    "weaponList": [
+      {
+        "name": "Throwing knife",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Throwing knife": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "11B Iron Giant": {
+    "name": "11B Iron Giant",
+    "hp": 502,
+    "ac": 17,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "12",
+    "weaponList": [
+      {
+        "name": "Storm hammer",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 10,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          7
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Storm hammer": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "11B Rune Sentry": {
+    "name": "11B Rune Sentry",
+    "hp": 251,
+    "ac": 16,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/r.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "6",
+    "weaponList": [
+      {
+        "name": "Arc spark",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 9,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          7
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Arc spark": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "12A Mounted Champion": {
+    "name": "12A Mounted Champion",
+    "hp": 94,
+    "ac": 16,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "8",
+    "weaponList": [
+      {
+        "name": "Blunted lance",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 10,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          4
+        ],
+        "dmgMod": 3
+      }
+    ],
+    "multiAttack": {
+      "Blunted lance": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "12B Black Knight": {
+    "name": "12B Black Knight",
+    "hp": 242,
+    "ac": 17,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "12",
+    "weaponList": [
+      {
+        "name": "Grave edge",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 11,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          5
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Grave edge": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "12B List Ghoul": {
+    "name": "12B List Ghoul",
+    "hp": 121,
+    "ac": 16,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "6",
+    "weaponList": [
+      {
+        "name": "Claw",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 10,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          5
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Claw": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "13A Rival Gladiator": {
+    "name": "13A Rival Gladiator",
+    "hp": 128,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "9",
+    "weaponList": [
+      {
+        "name": "Practice sword",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 10,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          5
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Practice sword": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "13B Anub'arak": {
+    "name": "13B Anub'arak",
+    "hp": 522,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "13",
+    "weaponList": [
+      {
+        "name": "Impale",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 11,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          8
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Impale": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "13B Burrower": {
+    "name": "13B Burrower",
+    "hp": 261,
+    "ac": 17,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "7",
+    "weaponList": [
+      {
+        "name": "Carapace blade",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 10,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          8
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Carapace blade": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "14A Soul Smith": {
+    "name": "14A Soul Smith",
+    "hp": 234,
+    "ac": 17,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/c.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "14",
+    "weaponList": [
+      {
+        "name": "Soul bolt",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 11,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          5
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Soul bolt": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "14A Forge Specter": {
+    "name": "14A Forge Specter",
+    "hp": 117,
+    "ac": 17,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "7",
+    "weaponList": [
+      {
+        "name": "Cold touch",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 10,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          5
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Cold touch": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "14B Frost Overseer": {
+    "name": "14B Frost Overseer",
+    "hp": 128,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "11",
+    "weaponList": [
+      {
+        "name": "Ice maul",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 11,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          3
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Ice maul": 3
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "14B Quarry Skeleton": {
+    "name": "14B Quarry Skeleton",
+    "hp": 64,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/m.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "6",
+    "weaponList": [
+      {
+        "name": "Pickaxe",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 10,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          5
+        ],
+        "dmgMod": 7
+      }
+    ],
+    "multiAttack": {
+      "Pickaxe": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "15A Falric": {
+    "name": "15A Falric",
+    "hp": 264,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "15",
+    "weaponList": [
+      {
+        "name": "Despair",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 12,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          6
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Despair": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "15A Marwyn": {
+    "name": "15A Marwyn",
+    "hp": 264,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "15",
+    "weaponList": [
+      {
+        "name": "Corruption",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 12,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          6
+        ],
+        "dmgMod": 4
+      }
+    ],
+    "multiAttack": {
+      "Corruption": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "15B Wall Ghoul": {
+    "name": "15B Wall Ghoul",
+    "hp": 112,
+    "ac": 17,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "5",
+    "weaponList": [
+      {
+        "name": "Clutch",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 11,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          10
+        ],
+        "dmgMod": 7
+      }
+    ],
+    "multiAttack": {
+      "Clutch": 1
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "15B Ice Mage": {
+    "name": "15B Ice Mage",
+    "hp": 224,
+    "ac": 17,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/c.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "10",
+    "weaponList": [
+      {
+        "name": "Ice lance",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 12,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          10
+        ],
+        "dmgMod": 7
+      }
+    ],
+    "multiAttack": {
+      "Ice lance": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "16A Lord Marrowgar": {
+    "name": "16A Lord Marrowgar",
+    "hp": 610,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "32",
+    "weaponList": [
+      {
+        "name": "Bone scythe",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 12,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          8
+        ],
+        "dmgMod": 5
+      }
+    ],
+    "multiAttack": {
+      "Bone scythe": 7
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "16B Deathbringer Saurfang": {
+    "name": "16B Deathbringer Saurfang",
+    "hp": 645,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "16",
+    "weaponList": [
+      {
+        "name": "Rune axe",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 12,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          9
+        ],
+        "dmgMod": 9
+      }
+    ],
+    "multiAttack": {
+      "Rune axe": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "16B Blood Beast": {
+    "name": "16B Blood Beast",
+    "hp": 323,
+    "ac": 17,
+    "speed": 40,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/f.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "8",
+    "weaponList": [
+      {
+        "name": "Blood fang",
+        "attackType": "Melee",
+        "range": 5,
+        "attackMod": 11,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          9
+        ],
+        "dmgMod": 9
+      }
+    ],
+    "multiAttack": {
+      "Blood fang": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "17A Sindragosa": {
+    "name": "17A Sindragosa",
+    "hp": 614,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/c.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "33",
+    "weaponList": [
+      {
+        "name": "Glacial breath",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 12,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          8
+        ],
+        "dmgMod": 6
+      }
+    ],
+    "multiAttack": {
+      "Glacial breath": 7
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "17B Arthas": {
+    "name": "17B Arthas",
+    "hp": 595,
+    "ac": 19,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/b.svg",
+    "modDict": {
+      "Strength": 18,
+      "Dexterity": 12,
+      "Constitution": 16,
+      "Intelligence": 10,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "17",
+    "weaponList": [
+      {
+        "name": "Frostmourne",
+        "attackType": "Melee",
+        "range": 10,
+        "attackMod": 12,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          10
+        ],
+        "dmgMod": 7
+      }
+    ],
+    "multiAttack": {
+      "Frostmourne": 4
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  },
+  "17B Val'kyr": {
+    "name": "17B Val'kyr",
+    "hp": 298,
+    "ac": 18,
+    "speed": 30,
+    "size": 25,
+    "image": "/Campaigns/Wrath/tokens/r.svg",
+    "modDict": {
+      "Strength": 14,
+      "Dexterity": 16,
+      "Constitution": 16,
+      "Intelligence": 14,
+      "Wisdom": 12,
+      "Charisma": 12
+    },
+    "cr": "8",
+    "weaponList": [
+      {
+        "name": "Soul spear",
+        "attackType": "Ranged",
+        "range": 60,
+        "attackMod": 11,
+        "diceType": [
+          8
+        ],
+        "diceCount": [
+          10
+        ],
+        "dmgMod": 7
+      }
+    ],
+    "multiAttack": {
+      "Soul spear": 2
+    },
+    "spells": {},
+    "spellAttackMod": 0,
+    "legRes": 0,
+    "legActions": [
+      0,
+      []
+    ]
+  }
+}

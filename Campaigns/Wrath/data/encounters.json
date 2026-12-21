@@ -1,0 +1,609 @@
+{
+  "01A L05 - The Bell Rope": {
+    "name": "01A L05 - The Bell Rope",
+    "party": [
+      "L05 Blood",
+      "L05 Frost",
+      "L05 Unholy"
+    ],
+    "npcs": [],
+    "enemies": [
+      "01A Scarlet Shield",
+      "01A Scarlet Shield",
+      "01A Scarlet Archer"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "01B L05 - Red Dust": {
+    "name": "01B L05 - Red Dust",
+    "party": [
+      "L05 Vanguard",
+      "L05 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "01B Dust Ghoul",
+      "01B Dust Ghoul",
+      "01B Dust Ghoul"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "02A L05 - The Mercy Gate": {
+    "name": "02A L05 - The Mercy Gate",
+    "party": [
+      "L05 Blood",
+      "L05 Frost",
+      "L05 Unholy"
+    ],
+    "npcs": [],
+    "enemies": [
+      "02A Scarlet Captain",
+      "02A Red Guard",
+      "02A Red Guard"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "02B L05 - Dead Letter": {
+    "name": "02B L05 - Dead Letter",
+    "party": [
+      "L05 Vanguard",
+      "L05 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "02B Corpse Runner",
+      "02B Bone Archer",
+      "02B Bone Archer"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "03A L06 - The Three Shadows": {
+    "name": "03A L06 - The Three Shadows",
+    "party": [
+      "L06 Vanguard",
+      "L06 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "03A Knight Shadow",
+      "03A Knight Shadow",
+      "03A Knight Shadow"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "03B L06 - The Last Command": {
+    "name": "03B L06 - The Last Command",
+    "party": [
+      "L06 Blood",
+      "L06 Frost",
+      "L06 Unholy",
+      "L06 Vanguard",
+      "L06 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "03B Banner Champion",
+      "03B Chapel Ghoul",
+      "03B Chapel Ghoul",
+      "03B Chapel Ghoul"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "04A L07 - The Chain Warden": {
+    "name": "04A L07 - The Chain Warden",
+    "party": [
+      "L07 Blood",
+      "L07 Frost",
+      "L07 Unholy",
+      "L07 Vanguard",
+      "L07 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "04A Chain Warden",
+      "04A Shackled Skeleton",
+      "04A Shackled Skeleton",
+      "04A Shackled Skeleton"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "04B L07 - The Voice Above": {
+    "name": "04B L07 - The Voice Above",
+    "party": [
+      "L07 Blood",
+      "L07 Frost",
+      "L07 Unholy",
+      "L07 Vanguard",
+      "L07 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "04B Voice of Acherus",
+      "04B Iron Guard",
+      "04B Iron Guard"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "05A L08 - Chain Ferry": {
+    "name": "05A L08 - Chain Ferry",
+    "party": [
+      "L08 Blood",
+      "L08 Frost",
+      "L08 Unholy",
+      "L08 Vanguard",
+      "L08 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "05A Ferry Ghoul",
+      "05A Ferry Ghoul",
+      "05A Ferry Ghoul",
+      "05A Ferry Ghoul",
+      "05A Ferry Ghoul"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "05B L08 - The Drowned Bell": {
+    "name": "05B L08 - The Drowned Bell",
+    "party": [
+      "L08 Blood",
+      "L08 Frost",
+      "L08 Unholy",
+      "L08 Vanguard",
+      "L08 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "05B Drowned Captain",
+      "05B Salt Archer",
+      "05B Salt Archer"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "06A L09 - Snowblind": {
+    "name": "06A L09 - Snowblind",
+    "party": [
+      "L09 Blood",
+      "L09 Frost",
+      "L09 Unholy",
+      "L09 Vanguard",
+      "L09 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "06A Rime Hound",
+      "06A Rime Hound",
+      "06A Rime Hound",
+      "06A Rime Hound"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "06B L09 - The Collector": {
+    "name": "06B L09 - The Collector",
+    "party": [
+      "L09 Blood",
+      "L09 Frost",
+      "L09 Unholy",
+      "L09 Vanguard",
+      "L09 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "06B Nerubian Collector",
+      "06B Glass Spider",
+      "06B Glass Spider",
+      "06B Glass Spider"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "07A L10 - Whiteout Convoy": {
+    "name": "07A L10 - Whiteout Convoy",
+    "party": [
+      "L10 Blood",
+      "L10 Frost",
+      "L10 Unholy",
+      "L10 Vanguard",
+      "L10 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "07A White Gargoyle",
+      "07A White Gargoyle",
+      "07A White Gargoyle"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "07B L10 - The Bone Toll": {
+    "name": "07B L10 - The Bone Toll",
+    "party": [
+      "L10 Blood",
+      "L10 Frost",
+      "L10 Unholy",
+      "L10 Vanguard",
+      "L10 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "07B Bone Giant",
+      "07B Toll Keeper"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "08A L11 - Gates of Angrathar": {
+    "name": "08A L11 - Gates of Angrathar",
+    "party": [
+      "L11 Blood",
+      "L11 Frost",
+      "L11 Unholy",
+      "L11 Vanguard",
+      "L11 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "08A Scourge Infantry",
+      "08A Scourge Infantry",
+      "08A Scourge Infantry",
+      "08A Scourge Infantry",
+      "08A Gate Abomination"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "08B L11 - The Last Ramp": {
+    "name": "08B L11 - The Last Ramp",
+    "party": [
+      "L11 Blood",
+      "L11 Frost",
+      "L11 Unholy",
+      "L11 Vanguard",
+      "L11 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "08B Plague Revenant",
+      "08B Ramp Ghoul",
+      "08B Ramp Ghoul",
+      "08B Ramp Ghoul"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "09A L12 - The Wrong Uniform": {
+    "name": "09A L12 - The Wrong Uniform",
+    "party": [
+      "L12 Blood",
+      "L12 Frost",
+      "L12 Unholy",
+      "L12 Vanguard",
+      "L12 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "09A Rebel Crossbowman",
+      "09A Rebel Crossbowman",
+      "09A Rebel Crossbowman",
+      "09A Rebel Crossbowman"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "09B L12 - The Royal Lift": {
+    "name": "09B L12 - The Royal Lift",
+    "party": [
+      "L12 Blood",
+      "L12 Frost",
+      "L12 Unholy",
+      "L12 Vanguard",
+      "L12 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "09B Lift Dreadlord",
+      "09B Rebel Guard",
+      "09B Rebel Guard"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "10A L13 - The Timber Run": {
+    "name": "10A L13 - The Timber Run",
+    "party": [
+      "L13 Blood",
+      "L13 Frost",
+      "L13 Unholy",
+      "L13 Vanguard",
+      "L13 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "10A Fallen Drakkari",
+      "10A Fallen Drakkari",
+      "10A Fallen Drakkari",
+      "10A Fallen Drakkari"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "10B L13 - The Stolen Voice": {
+    "name": "10B L13 - The Stolen Voice",
+    "party": [
+      "L13 Blood",
+      "L13 Frost",
+      "L13 Unholy",
+      "L13 Vanguard",
+      "L13 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "10B Hollow Prophet",
+      "10B Dead Berserker",
+      "10B Dead Berserker"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "11A L14 - Loose Ends": {
+    "name": "11A L14 - Loose Ends",
+    "party": [
+      "L14 Blood",
+      "L14 Frost",
+      "L14 Unholy",
+      "L14 Vanguard",
+      "L14 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "11A Cult Assassin",
+      "11A Cult Assassin",
+      "11A Cult Assassin"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "11B L14 - The Thunder Stair": {
+    "name": "11B L14 - The Thunder Stair",
+    "party": [
+      "L14 Blood",
+      "L14 Frost",
+      "L14 Unholy",
+      "L14 Vanguard",
+      "L14 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "11B Iron Giant",
+      "11B Rune Sentry",
+      "11B Rune Sentry"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "12A L15 - Banner Run": {
+    "name": "12A L15 - Banner Run",
+    "party": [
+      "L15 Blood",
+      "L15 Frost",
+      "L15 Unholy",
+      "L15 Vanguard",
+      "L15 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "12A Mounted Champion",
+      "12A Mounted Champion",
+      "12A Mounted Champion"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "12B L15 - The Black Knight": {
+    "name": "12B L15 - The Black Knight",
+    "party": [
+      "L15 Blood",
+      "L15 Frost",
+      "L15 Unholy",
+      "L15 Vanguard",
+      "L15 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "12B Black Knight",
+      "12B List Ghoul",
+      "12B List Ghoul"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "13A L16 - Broken Truce": {
+    "name": "13A L16 - Broken Truce",
+    "party": [
+      "L16 Blood",
+      "L16 Frost",
+      "L16 Unholy",
+      "L16 Vanguard",
+      "L16 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "13A Rival Gladiator",
+      "13A Rival Gladiator",
+      "13A Rival Gladiator"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "13B L16 - Anub'arak": {
+    "name": "13B L16 - Anub'arak",
+    "party": [
+      "L16 Blood",
+      "L16 Frost",
+      "L16 Unholy",
+      "L16 Vanguard",
+      "L16 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "13B Anub'arak",
+      "13B Burrower",
+      "13B Burrower"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "14A L17 - Soul Engine": {
+    "name": "14A L17 - Soul Engine",
+    "party": [
+      "L17 Blood",
+      "L17 Frost",
+      "L17 Unholy",
+      "L17 Vanguard",
+      "L17 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "14A Soul Smith",
+      "14A Forge Specter",
+      "14A Forge Specter"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "14B L17 - Quarry Revolt": {
+    "name": "14B L17 - Quarry Revolt",
+    "party": [
+      "L17 Blood",
+      "L17 Frost",
+      "L17 Unholy",
+      "L17 Vanguard",
+      "L17 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "14B Frost Overseer",
+      "14B Quarry Skeleton",
+      "14B Quarry Skeleton",
+      "14B Quarry Skeleton"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "15A L18 - Two Captains": {
+    "name": "15A L18 - Two Captains",
+    "party": [
+      "L18 Blood",
+      "L18 Frost",
+      "L18 Unholy",
+      "L18 Vanguard",
+      "L18 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "15A Falric",
+      "15A Marwyn"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "15B L18 - The Running Wall": {
+    "name": "15B L18 - The Running Wall",
+    "party": [
+      "L18 Blood",
+      "L18 Frost",
+      "L18 Unholy",
+      "L18 Vanguard",
+      "L18 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "15B Wall Ghoul",
+      "15B Wall Ghoul",
+      "15B Wall Ghoul",
+      "15B Wall Ghoul",
+      "15B Ice Mage"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "16A L19 - The Bone Gate": {
+    "name": "16A L19 - The Bone Gate",
+    "party": [
+      "L19 Blood",
+      "L19 Frost",
+      "L19 Unholy",
+      "L19 Vanguard",
+      "L19 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "16A Lord Marrowgar"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "16B L19 - Blood on the Rise": {
+    "name": "16B L19 - Blood on the Rise",
+    "party": [
+      "L19 Blood",
+      "L19 Frost",
+      "L19 Unholy",
+      "L19 Vanguard",
+      "L19 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "16B Deathbringer Saurfang",
+      "16B Blood Beast",
+      "16B Blood Beast"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "17A L20 - Last Flight": {
+    "name": "17A L20 - Last Flight",
+    "party": [
+      "L20 Blood",
+      "L20 Frost",
+      "L20 Unholy",
+      "L20 Vanguard",
+      "L20 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "17A Sindragosa"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  },
+  "17B L20 - The Frozen Throne": {
+    "name": "17B L20 - The Frozen Throne",
+    "party": [
+      "L20 Blood",
+      "L20 Frost",
+      "L20 Unholy",
+      "L20 Vanguard",
+      "L20 Scout"
+    ],
+    "npcs": [],
+    "enemies": [
+      "17B Arthas",
+      "17B Val'kyr",
+      "17B Val'kyr"
+    ],
+    "numHexes": 20,
+    "mapImage": "App/Maps/TestingMap.webp"
+  }
+}

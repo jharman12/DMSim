@@ -20,6 +20,10 @@ app  = root / 'App'
 # Data files to bundle (source, destination-inside-_internal)
 # ---------------------------------------------------------------------------
 datas = [
+    (str(root / 'Campaigns' / 'Wrath' / 'tokens'), 'Campaigns/Wrath/tokens'),
+    (str(root / 'Campaigns' / 'Wrath' / '*.md'), 'Campaigns/Wrath'),
+    (str(root / 'Campaigns' / 'Wrath' / 'data' / '*.json'), 'Campaigns/Wrath/data'),
+    (str(root / 'Campaigns' / 'Wrath' / 'data' / 'cards.md'), 'Campaigns/Wrath/data'),
     # Application icon
     (str(root / 'DM_Sim_Icon.png'),  '.'),
     (str(root / 'download.png'),      '.'),

@@ -717,7 +717,7 @@ class EncounterBuilderTab(QWidget):
             return
         name = current.text()
         enc_data = self.enc_store.get_encounter(name)
-        path = str(_SAVED_OBJS) + "\\"
+        path = self.main_window.actor_path
         party = createPartyList(enc_data["party"], path=path)
         npcs = createPartyList(enc_data["npcs"], path=path)
         enemies = createMonsterList(enc_data["enemies"], path=path)
@@ -806,7 +806,7 @@ class EncounterBuilderTab(QWidget):
         
         try:
             # Load party, npcs, and enemies
-            path = str(_SAVED_OBJS) + "\\"
+            path = self.main_window.actor_path
             party = createPartyList(data["party"], path=path)
             npcs = createPartyList(data["npcs"], path=path)
             enemies = createMonsterList(data["enemies"], path=path)
@@ -1502,7 +1502,7 @@ class AppThemes:
 
 class MainWindow(QMainWindow):
     textScaleChanged = pyqtSignal()
-    def __init__(self):
+    def __init__(self, data_dir=_SAVED_OBJS):
         
         super().__init__()
 
@@ -1576,14 +1576,15 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.tabs)
 
         # ---- Tabs ----
-        self.char_store = CharacterStore()
+        self.actor_path = str(data_dir) + "/"
+        self.char_store = CharacterStore(data_dir / "newChars.json")
         self.character_editor = CharacterEditor(self.char_store)
 
         # ---- Monsters tab ----
-        self.monster_store = MonsterStore()
+        self.monster_store = MonsterStore(data_dir / "monsters.json")
         self.monster_editor = MonsterEditor(self.monster_store)
 
-        self.encounter_store = EncounterStore()
+        self.encounter_store = EncounterStore(data_dir / "encounters.json")
         self.encounter_builder = EncounterBuilderTab(self.startEncounter, self, self.char_store, self.monster_store, self.encounter_store)
 
         self.spell_editor = SpellEditorTab()
@@ -1733,6 +1734,7 @@ if __name__ == "__main__":
         "--debug", action="store_true",
         help="Enable verbose debug output from the engine during a run"
     )
+    parser.add_argument("--wrath", action="store_true", help="Open the Wrath campaign and DM guide")
     args, qt_args = parser.parse_known_args()
 
     if args.debug:
@@ -1740,7 +1742,11 @@ if __name__ == "__main__":
 
     app = QApplication(qt_args or sys.argv[:1])
 
-    window = MainWindow()
+    if args.wrath:
+        from Campaigns.Wrath.guide import open_campaign
+        window = open_campaign(MainWindow)
+    else:
+        window = MainWindow()
     if args.debug:
         window.debug_action.setChecked(True)
     window.setWindowIcon(QtGui.QIcon(str(_root / 'DM_Sim_Icon.png')))

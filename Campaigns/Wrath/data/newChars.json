@@ -1,0 +1,2322 @@
+{
+  "L05 Blood": {
+    "name": "L05 Blood",
+    "class": "Fighter",
+    "level": 5,
+    "hp": 49,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 4,
+        "damage_mod": 5,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L05 Frost": {
+    "name": "L05 Frost",
+    "class": "Fighter",
+    "level": 5,
+    "hp": 49,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 4,
+        "damage_mod": 5,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L05 Unholy": {
+    "name": "L05 Unholy",
+    "class": "Fighter",
+    "level": 5,
+    "hp": 49,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 4,
+        "damage_mod": 5,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L05 Vanguard": {
+    "name": "L05 Vanguard",
+    "class": "Fighter",
+    "level": 5,
+    "hp": 49,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 4,
+        "damage_mod": 5,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L05 Scout": {
+    "name": "L05 Scout",
+    "class": "Fighter",
+    "level": 5,
+    "hp": 44,
+    "ac": 16,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 4,
+        "damage_mod": 5,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 18,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L06 Vanguard": {
+    "name": "L06 Vanguard",
+    "class": "Fighter",
+    "level": 6,
+    "hp": 58,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L06 Scout": {
+    "name": "L06 Scout",
+    "class": "Fighter",
+    "level": 6,
+    "hp": 52,
+    "ac": 17,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 18,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L06 Blood": {
+    "name": "L06 Blood",
+    "class": "Fighter",
+    "level": 6,
+    "hp": 58,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L06 Frost": {
+    "name": "L06 Frost",
+    "class": "Fighter",
+    "level": 6,
+    "hp": 58,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L06 Unholy": {
+    "name": "L06 Unholy",
+    "class": "Fighter",
+    "level": 6,
+    "hp": 58,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L07 Blood": {
+    "name": "L07 Blood",
+    "class": "Fighter",
+    "level": 7,
+    "hp": 67,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L07 Frost": {
+    "name": "L07 Frost",
+    "class": "Fighter",
+    "level": 7,
+    "hp": 67,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L07 Unholy": {
+    "name": "L07 Unholy",
+    "class": "Fighter",
+    "level": 7,
+    "hp": 67,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L07 Vanguard": {
+    "name": "L07 Vanguard",
+    "class": "Fighter",
+    "level": 7,
+    "hp": 67,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 18,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L07 Scout": {
+    "name": "L07 Scout",
+    "class": "Fighter",
+    "level": 7,
+    "hp": 60,
+    "ac": 17,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 5,
+        "damage_mod": 7,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 18,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L08 Blood": {
+    "name": "L08 Blood",
+    "class": "Fighter",
+    "level": 8,
+    "hp": 76,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 8,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L08 Frost": {
+    "name": "L08 Frost",
+    "class": "Fighter",
+    "level": 8,
+    "hp": 76,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 8,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L08 Unholy": {
+    "name": "L08 Unholy",
+    "class": "Fighter",
+    "level": 8,
+    "hp": 76,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 8,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L08 Vanguard": {
+    "name": "L08 Vanguard",
+    "class": "Fighter",
+    "level": 8,
+    "hp": 76,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 8,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L08 Scout": {
+    "name": "L08 Scout",
+    "class": "Fighter",
+    "level": 8,
+    "hp": 68,
+    "ac": 17,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 6,
+        "damage_mod": 8,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L09 Blood": {
+    "name": "L09 Blood",
+    "class": "Fighter",
+    "level": 9,
+    "hp": 85,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L09 Frost": {
+    "name": "L09 Frost",
+    "class": "Fighter",
+    "level": 9,
+    "hp": 85,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L09 Unholy": {
+    "name": "L09 Unholy",
+    "class": "Fighter",
+    "level": 9,
+    "hp": 85,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L09 Vanguard": {
+    "name": "L09 Vanguard",
+    "class": "Fighter",
+    "level": 9,
+    "hp": 85,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L09 Scout": {
+    "name": "L09 Scout",
+    "class": "Fighter",
+    "level": 9,
+    "hp": 76,
+    "ac": 17,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L10 Blood": {
+    "name": "L10 Blood",
+    "class": "Fighter",
+    "level": 10,
+    "hp": 94,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L10 Frost": {
+    "name": "L10 Frost",
+    "class": "Fighter",
+    "level": 10,
+    "hp": 94,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L10 Unholy": {
+    "name": "L10 Unholy",
+    "class": "Fighter",
+    "level": 10,
+    "hp": 94,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L10 Vanguard": {
+    "name": "L10 Vanguard",
+    "class": "Fighter",
+    "level": 10,
+    "hp": 94,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L10 Scout": {
+    "name": "L10 Scout",
+    "class": "Fighter",
+    "level": 10,
+    "hp": 84,
+    "ac": 17,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L11 Blood": {
+    "name": "L11 Blood",
+    "class": "Fighter",
+    "level": 11,
+    "hp": 103,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L11 Frost": {
+    "name": "L11 Frost",
+    "class": "Fighter",
+    "level": 11,
+    "hp": 103,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L11 Unholy": {
+    "name": "L11 Unholy",
+    "class": "Fighter",
+    "level": 11,
+    "hp": 103,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L11 Vanguard": {
+    "name": "L11 Vanguard",
+    "class": "Fighter",
+    "level": 11,
+    "hp": 103,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L11 Scout": {
+    "name": "L11 Scout",
+    "class": "Fighter",
+    "level": 11,
+    "hp": 92,
+    "ac": 17,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 6,
+        "damage_mod": 9,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L12 Blood": {
+    "name": "L12 Blood",
+    "class": "Fighter",
+    "level": 12,
+    "hp": 112,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L12 Frost": {
+    "name": "L12 Frost",
+    "class": "Fighter",
+    "level": 12,
+    "hp": 112,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L12 Unholy": {
+    "name": "L12 Unholy",
+    "class": "Fighter",
+    "level": 12,
+    "hp": 112,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L12 Vanguard": {
+    "name": "L12 Vanguard",
+    "class": "Fighter",
+    "level": 12,
+    "hp": 112,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L12 Scout": {
+    "name": "L12 Scout",
+    "class": "Fighter",
+    "level": 12,
+    "hp": 100,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L13 Blood": {
+    "name": "L13 Blood",
+    "class": "Fighter",
+    "level": 13,
+    "hp": 121,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L13 Frost": {
+    "name": "L13 Frost",
+    "class": "Fighter",
+    "level": 13,
+    "hp": 121,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L13 Unholy": {
+    "name": "L13 Unholy",
+    "class": "Fighter",
+    "level": 13,
+    "hp": 121,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L13 Vanguard": {
+    "name": "L13 Vanguard",
+    "class": "Fighter",
+    "level": 13,
+    "hp": 121,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L13 Scout": {
+    "name": "L13 Scout",
+    "class": "Fighter",
+    "level": 13,
+    "hp": 108,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L14 Blood": {
+    "name": "L14 Blood",
+    "class": "Fighter",
+    "level": 14,
+    "hp": 130,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L14 Frost": {
+    "name": "L14 Frost",
+    "class": "Fighter",
+    "level": 14,
+    "hp": 130,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L14 Unholy": {
+    "name": "L14 Unholy",
+    "class": "Fighter",
+    "level": 14,
+    "hp": 130,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L14 Vanguard": {
+    "name": "L14 Vanguard",
+    "class": "Fighter",
+    "level": 14,
+    "hp": 130,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L14 Scout": {
+    "name": "L14 Scout",
+    "class": "Fighter",
+    "level": 14,
+    "hp": 116,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 7,
+        "damage_mod": 11,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L15 Blood": {
+    "name": "L15 Blood",
+    "class": "Fighter",
+    "level": 15,
+    "hp": 139,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L15 Frost": {
+    "name": "L15 Frost",
+    "class": "Fighter",
+    "level": 15,
+    "hp": 139,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L15 Unholy": {
+    "name": "L15 Unholy",
+    "class": "Fighter",
+    "level": 15,
+    "hp": 139,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L15 Vanguard": {
+    "name": "L15 Vanguard",
+    "class": "Fighter",
+    "level": 15,
+    "hp": 139,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L15 Scout": {
+    "name": "L15 Scout",
+    "class": "Fighter",
+    "level": 15,
+    "hp": 124,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L16 Blood": {
+    "name": "L16 Blood",
+    "class": "Fighter",
+    "level": 16,
+    "hp": 148,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L16 Frost": {
+    "name": "L16 Frost",
+    "class": "Fighter",
+    "level": 16,
+    "hp": 148,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L16 Unholy": {
+    "name": "L16 Unholy",
+    "class": "Fighter",
+    "level": 16,
+    "hp": 148,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L16 Vanguard": {
+    "name": "L16 Vanguard",
+    "class": "Fighter",
+    "level": 16,
+    "hp": 148,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L16 Scout": {
+    "name": "L16 Scout",
+    "class": "Fighter",
+    "level": 16,
+    "hp": 132,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L17 Blood": {
+    "name": "L17 Blood",
+    "class": "Fighter",
+    "level": 17,
+    "hp": 157,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L17 Frost": {
+    "name": "L17 Frost",
+    "class": "Fighter",
+    "level": 17,
+    "hp": 157,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L17 Unholy": {
+    "name": "L17 Unholy",
+    "class": "Fighter",
+    "level": 17,
+    "hp": 157,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L17 Vanguard": {
+    "name": "L17 Vanguard",
+    "class": "Fighter",
+    "level": 17,
+    "hp": 157,
+    "ac": 20,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L17 Scout": {
+    "name": "L17 Scout",
+    "class": "Fighter",
+    "level": 17,
+    "hp": 140,
+    "ac": 18,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 7,
+        "damage_mod": 12,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L18 Blood": {
+    "name": "L18 Blood",
+    "class": "Fighter",
+    "level": 18,
+    "hp": 166,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L18 Frost": {
+    "name": "L18 Frost",
+    "class": "Fighter",
+    "level": 18,
+    "hp": 166,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L18 Unholy": {
+    "name": "L18 Unholy",
+    "class": "Fighter",
+    "level": 18,
+    "hp": 166,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L18 Vanguard": {
+    "name": "L18 Vanguard",
+    "class": "Fighter",
+    "level": 18,
+    "hp": 166,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L18 Scout": {
+    "name": "L18 Scout",
+    "class": "Fighter",
+    "level": 18,
+    "hp": 148,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L19 Blood": {
+    "name": "L19 Blood",
+    "class": "Fighter",
+    "level": 19,
+    "hp": 175,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L19 Frost": {
+    "name": "L19 Frost",
+    "class": "Fighter",
+    "level": 19,
+    "hp": 175,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L19 Unholy": {
+    "name": "L19 Unholy",
+    "class": "Fighter",
+    "level": 19,
+    "hp": 175,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L19 Vanguard": {
+    "name": "L19 Vanguard",
+    "class": "Fighter",
+    "level": 19,
+    "hp": 175,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L19 Scout": {
+    "name": "L19 Scout",
+    "class": "Fighter",
+    "level": 19,
+    "hp": 156,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L20 Blood": {
+    "name": "L20 Blood",
+    "class": "Fighter",
+    "level": 20,
+    "hp": 184,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Blood.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L20 Frost": {
+    "name": "L20 Frost",
+    "class": "Fighter",
+    "level": 20,
+    "hp": 184,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Frost.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L20 Unholy": {
+    "name": "L20 Unholy",
+    "class": "Fighter",
+    "level": 20,
+    "hp": 184,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Unholy.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L20 Vanguard": {
+    "name": "L20 Vanguard",
+    "class": "Fighter",
+    "level": 20,
+    "hp": 184,
+    "ac": 21,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Vanguard.svg",
+    "weapons": [
+      {
+        "name": "War blade",
+        "type": "Melee",
+        "range": 5,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d10"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 20,
+      "dex": 12,
+      "con": 16,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  },
+  "L20 Scout": {
+    "name": "L20 Scout",
+    "class": "Fighter",
+    "level": 20,
+    "hp": 164,
+    "ac": 19,
+    "size": "Medium",
+    "image": "/Campaigns/Wrath/tokens/Scout.svg",
+    "weapons": [
+      {
+        "name": "War bow",
+        "type": "Ranged",
+        "range": 90,
+        "attack_mod": 8,
+        "damage_mod": 14,
+        "dice_count": 1,
+        "dice_type": "d8"
+      }
+    ],
+    "known_spells": [],
+    "mods": {
+      "str": 12,
+      "dex": 20,
+      "con": 14,
+      "int": 10,
+      "wis": 12,
+      "cha": 10
+    }
+  }
+}
