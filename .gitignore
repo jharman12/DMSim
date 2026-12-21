@@ -10,4 +10,6 @@ __pycache__/
 *.bak
 /dist-warcraft/
 /dist-verified/
+/dist-campaign/
+/dist-party/
 /WarcraftProfile/

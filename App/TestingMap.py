@@ -2069,6 +2069,10 @@ class CustomGraphicsView(QGraphicsView):
         painter.end()
         return px, min_x, min_y
 
+    def ask_grave(self, actor, target):
+        return QMessageBox.question(self, actor.name, f"Use Touch of the Grave on {target.name}?",
+                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes
+
     def ask_reaction(self, actor, trigger):
         return QMessageBox.question(self, actor.name, f"Use a reaction for {trigger}?",
                                     QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes
@@ -3217,6 +3221,7 @@ class MapWidget(QMainWindow):
         self.turn_action_panel.move_input.clicked.connect(self.moveButton)
         self.turn_action_panel.endTurnButton.clicked.connect(self.endTurnButton)
         self.turn_action_panel.pages.currentChanged.connect(self._action_page_changed)
+        self.turn_action_panel.convert_sorcery_slot = self.convert_sorcery_slot
         self.turn_action_panel.action_dropdown.currentTextChanged.connect(self.actionChanged)
         self.turn_action_panel.bonus_action_dropdown.currentTextChanged.connect(self.bonusActionChanged)
         self.turn_action_panel.select_target_button.clicked.connect(self.spellButton_pressed)
@@ -4212,7 +4217,8 @@ class MapWidget(QMainWindow):
         return True
 
     def actionChanged(self):
-        action = self.turn_action_panel.action_dropdown.currentText()
+        from engine.evoker import base_spell
+        action = base_spell(self.turn_action_panel.action_dropdown.currentText())
         if action == 'dash':
             self.turn_action_panel.move_input.setEnabled(False)
         else:
@@ -4517,6 +4523,13 @@ class MapWidget(QMainWindow):
             return False
         return True
 
+    def convert_sorcery_slot(self, actor, tier):
+        from engine.evoker import convert_slot
+        if actor is self.actor and self.turnChoices is not None and actor.health > 0:
+            if convert_slot(actor, tier):
+                self.turn_action_panel.buildSpellSlots(actor)
+                self._refresh_choices()
+
     def _refresh_choices(self):
         """Keep in-progress attack assignments while updating the remaining budget."""
         from engine.combat import available_actions
@@ -4557,7 +4570,8 @@ class MapWidget(QMainWindow):
         if self.turnChoices is None:
             return
         def level(name):
-            data = self.actor.spells.get(name, {})
+            from engine.evoker import base_spell
+            data = self.actor.spells.get(base_spell(name), {})
             if isinstance(data, list):
                 data = data[1]
             return data.get('lvl', 0)

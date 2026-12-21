@@ -172,7 +172,9 @@ class SimController(QObject):
         orig_index = get_actor_anchor_index(actor, map_obj)
         if orig_index is None or map_obj._coord_idx.get(coord) != dest_hex_index:
             return 0, calcMoveHexes(actor, map_obj)
-        dist = _bfs_cost_from(orig_index, map_obj).get(dest_hex_index)
+        from engine import steeds
+        dist = (steeds.cost(actor, map_obj, coord) if steeds.can_phase(actor)
+                else _bfs_cost_from(orig_index, map_obj).get(dest_hex_index))
         if dist is None or dist * 5 > actor.speed:
             return 0, calcMoveHexes(actor, map_obj)
         if map_obj.moveActor(actor, coord) is False:

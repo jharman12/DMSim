@@ -67,6 +67,8 @@ class ChapterSpells(unittest.TestCase):
 
     def test_failed_save_slow_and_successful_save_half_only(self):
         self.encounter("Throbis Warcroft")
+        # Isolate the spell from Throbis's independently tested once-per-rest rider.
+        self.caster.resources["Touch of the Grave"] = 0
         with (
             patch("engine.dice.rollSave", side_effect=[True, False]),
             patch("engine.combat.rollDice", return_value=[3, 3, 3]),

@@ -135,6 +135,129 @@ class CampaignParty(unittest.TestCase):
         end_concentration(hunter, self.grid)
         self.assertIsNone(features.effect(self.a, "Hunter's Mark", hunter))
 
+    def test_hunter_mark_transfer_keeps_remaining_duration_and_slot(self):
+        hunter = self.team["Marksmanship Hunter (draft)"]
+        self.assertTrue(self.use(hunter, "Hunter's Mark", self.a))
+        hunter.resources["Hunter's Mark"] = 0
+        before = hunter.spellSlots.copy()
+        self.a.health = 0
+        combat.finish_turn(hunter, self.grid)
+        combat.begin_turn(hunter, self.grid)
+        self.assertTrue(self.use(hunter, "Hunter's Mark", self.b))
+        self.assertEqual(hunter.concentration_spell.remaining, 599)
+        self.assertEqual(hunter.spellSlots, before)
+        self.assertFalse(features.effect(self.a, "Hunter's Mark"))
+        self.assertTrue(features.effect(self.b, "Hunter's Mark", hunter))
+        end_concentration(hunter, self.grid)
+        hunter.hasBonusAction = True
+        self.assertTrue(self.use(hunter, "Hunter's Mark", self.b))
+        self.assertEqual(hunter.spellSlots["1"], before["1"] - 1)
+
+    def test_hunter_ensnares_on_hit_then_releases(self):
+        hunter = self.team["Marksmanship Hunter (draft)"]
+        with patch("engine.features.rollSave", return_value=True):
+            self.assertTrue(self.use(hunter, "Ensnaring Strike", self.a))
+        self.assertFalse(hunter.hasBonusAction)
+        self.assertTrue(self.a.restrained)
+        self.assertTrue(features.effect(self.a, "Slow"))
+        before = self.a.health
+        combat.begin_turn(self.a, self.grid)
+        self.assertEqual(self.a.health, before - 4)
+        end_concentration(hunter, self.grid)
+        self.assertFalse(self.a.restrained)
+
+    def test_smited_target_grants_advantage_and_spell_costs_only_on_hit(self):
+        throbis = self.team["Throbis Warcroft"]
+        self.grid.repositionActor(throbis, (5, 9))
+        slots = throbis.spellSlots["2"]
+        combat.attack_roll.return_value = 1
+        self.assertTrue(self.use(throbis, "Shining Smite", self.a))
+        self.assertEqual(throbis.spellSlots["2"], slots)
+        self.assertTrue(throbis.hasBonusAction)
+        combat.attack_roll.return_value = 18
+        throbis.hasAction = True
+        self.assertTrue(self.use(throbis, "Shining Smite", self.a))
+        self.assertTrue(combat.attack_roll.call_args.kwargs["advantage"])
+        self.assertEqual(throbis.spellSlots["2"], slots - 1)
+        end_concentration(throbis, self.grid)
+        self.assertFalse(features.effect(self.a, "Shining Smite"))
+
+    def test_bond_halves_and_shares_even_with_temporary_hp(self):
+        blood, ally = self.team["Le Stryge"], self.team["Dedun"]
+        self.assertTrue(self.use(blood, "Warding Bond", ally))
+        self.assertEqual(combat.takeDmg(self.a, ally, 11, self.grid, "Slashing"), 5)
+        self.assertEqual(ally.health, ally.maxHealth - 5)
+        self.assertEqual(blood.temp_hp, 2)
+        self.grid.repositionActor(ally, self.grid._coord_list[-1])
+        self.assertFalse(features.nearby(blood, ally, self.grid, 60))
+        self.assertEqual(combat.takeDmg(self.a, ally, 11, self.grid), 11)
+        self.assertFalse(features.effect(ally, "Warding Bond"))
+
+    def test_spectral_weapon_repeats_without_recasting(self):
+        blood = self.team["Le Stryge"]
+        choice = combat.myAction(
+            "Spiritual Weapon", "Sdmg", 1, 1, None, None, [(6, 8)], action_type="bonus_action"
+        )
+        self.assertTrue(combat.doAction(blood, self.grid, choice))
+        slots = blood.spellSlots.copy()
+        combat.finish_turn(blood, self.grid)
+        combat.begin_turn(blood, self.grid)
+        before = self.b.health
+        self.assertTrue(self.use(blood, "Move and strike · Spiritual Weapon", self.b))
+        self.assertLess(self.b.health, before)
+        self.assertEqual(slots, blood.spellSlots)
+
+    def test_masteries_and_savage_attacker(self):
+        from engine import martial
+
+        blood, dedun = self.team["Le Stryge"], self.team["Dedun"]
+        combat.attack_roll.return_value = 1
+        combat.resolve_strike(blood, self.a, blood.weaponList[0], self.grid)
+        self.assertEqual(self.a.health, self.a.maxHealth - 4)
+        with patch("engine.martial.rollDice", side_effect=[[1, 2], [6, 5], [1, 1]]) as rolls:
+            self.assertEqual(martial.weapon_damage(blood, blood.weaponList[0], 2, 6, self.grid), 15)
+            self.assertEqual(martial.weapon_damage(blood, blood.weaponList[0], 2, 6, self.grid), 10)
+            self.assertEqual(rolls.call_count, 3)
+        self.grid.repositionActor(dedun, (5, 9))
+        combat.attack_roll.return_value = 17
+        dedun.hasBonusAction = False
+        combat.resolve_strike(dedun, self.a, dedun.weaponList[1], self.grid)
+        self.assertEqual(self.b.health, self.b.maxHealth - 4)
+        combat.resolve_strike(dedun, self.a, dedun.weaponList[1], self.grid)
+        self.assertEqual(self.b.health, self.b.maxHealth - 4)
+        with patch("engine.dice.rollSave", return_value=True):
+            combat.resolve_strike(dedun, self.a, dedun.weaponList[0], self.grid)
+        self.assertTrue(features.effect(self.a, "Prone"))
+
+    def test_touch_of_the_grave_is_once_per_long_rest_and_heals_after_resistance(self):
+        actor = self.team["Throbis Warcroft"]
+        actor.health -= 20
+        self.a.sheet_traits["resistances"] = ["Necrotic"]
+        self.assertEqual(combat.takeDmg(actor, self.a, 2, self.grid, "Cold"), 8)
+        self.assertEqual(actor.health, actor.maxHealth - 14)
+        features.rest(actor)
+        self.assertEqual(combat.takeDmg(actor, self.a, 2, self.grid, "Cold"), 2)
+        features.rest(actor, long=True)
+        self.assertEqual(actor.resources["Touch of the Grave"], 1)
+
+    def test_forsaken_advantage_only_for_charm_and_fear(self):
+        from engine.dice import rollSave
+
+        actor = self.team["Throbis Warcroft"]
+        with patch("engine.dice.r.randint", return_value=1):
+            for condition in ("Charmed", "Frightened"):
+                self.assertFalse(rollSave(actor, "Wisdom", 7, self.grid, condition=condition))
+            self.assertTrue(rollSave(actor, "Wisdom", 7, self.grid, condition="Stunned"))
+
+    def test_fresh_reset_removes_both_maximum_hp_buffs(self):
+        blood = self.team["Le Stryge"]
+        normal = blood.maxHealth
+        blood.maxHealth += 15
+        features.apply(blood, "Vampiric Blood", blood, 10, "concentration", 10)
+        features.apply(blood, "Aid", blood, 4800, "start", 5)
+        combat.reset_actor(blood)
+        self.assertEqual((blood.health, blood.maxHealth), (normal, normal))
+
     def test_interactive_turn_and_batch_session_are_independent(self):
         live = interactiveEncounter([self.team["Dedun"]], [], [self.a], 20, "")
         live.preCombat(None)

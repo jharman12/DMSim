@@ -89,6 +89,8 @@ class interactiveEncounter:
         for actor in self.totalList:
             ready(actor,self.map)
         initList = {x:(r.randint(1,20) + initiative(x)) for x in self.totalList}
+        from engine import steeds
+        steeds.initiative(initList, self.map)
         self.sortedInitList = dict(sorted(initList.items(), key = lambda x:x[1], reverse=True))
         self.curTurn = 0
         self._turn_removed = False
@@ -172,6 +174,9 @@ class interactiveEncounter:
         return None
 
     def removeDeadActors(self):
+        from engine import death_knight
+        if hasattr(self, "sortedInitList"):
+            death_knight.sync(self.map, self.sortedInitList, self.totalList)
         map = self.map
         totalList = map.party + map.enemy
         companions.dismiss_orphans(totalList)

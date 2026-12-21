@@ -549,12 +549,12 @@ _add(
     "Shining Smite",
     2,
     0,
+    note="Select the attack to spend the bonus action and slot on a hit.",
     classes="Paladin",
     time="Bonus Action",
     concentration=True,
     duration="1 minute",
     manual=True,
-    note="Resolve the smite and illumination on a melee hit.",
 )
 _add(
     "",
@@ -594,7 +594,6 @@ _add(
     concentration=True,
     duration="1 minute",
     classes="Cleric",
-    note="Initial strike only. Track the spectral weapon and later attacks manually.",
 )
 _add(
     "", "Bless", 1, 30, "Healing", "1d4", classes="Cleric, Paladin", concentration=True, duration="1 minute"
@@ -637,11 +636,15 @@ _add(
     "Warding Bond",
     2,
     5,
+    note="Use the Warding Bond feature with an adjacent ally wearing the paired ring.",
     classes="Cleric, Paladin",
     duration="1 hour",
     manual=True,
-    note="Track defenses, distance and damage sharing manually.",
 )
+
+
+_add("", "Ensnaring Strike", 1, 0, classes="Ranger", time="Bonus Action", manual=True,
+     concentration=True, duration="1 minute", note="Select the ranged attack to ensnare on hit.")
 
 
 def _pull(actor, target, grid):
@@ -692,7 +695,7 @@ def _rays(actor, grid, name, spell, targets, innate):
             combat.takeHealing(actor, target, sum(rollDice(2, 6, grid)), grid, spell=True)
             continue
         natural = combat.attack_roll(
-            actor, grid, advantage=bool(innate or features.effect(actor, "Combustion"))
+            actor, grid, advantage=bool(innate or features.effect(actor, "Combustion") or features.effect(target,"Shining Smite"))
         )
         modifier = spell["attack_mod"]
         if features.effect(actor, "Bless"):
@@ -875,6 +878,9 @@ def resolve_spell(actor, grid, choice, spell, targets):
     ):
         if name == "Spiritual Weapon":
             _concentrate(actor, grid, name, 10)
+            from engine.size_utils import get_actor_anchor
+            if targets:
+                actor.concentration_spell.position = get_actor_anchor(targets[0], grid)
         damaged = _rays(actor, grid, name, spell, targets, innate)
     elif name == "Ebon Might":
         for ally in features.allies(actor, grid):

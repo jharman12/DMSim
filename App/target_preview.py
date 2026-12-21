@@ -12,7 +12,8 @@ def configure_preview(view, actor, name, *, bonus=False):
     view.spell_centers = []
     view.spell_tree = None
     view.spell_index = []
-    entry = actor.spells.get(name)
+    from engine.evoker import base_spell
+    entry = actor.spells.get(base_spell(name))
     if entry is not None:
         spell = entry[1] if isinstance(entry, list) else entry
         area = (spell.get("area") or "").lower()

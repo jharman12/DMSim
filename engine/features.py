@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from engine.dice import rollDice, rollSave
 from engine.size_utils import actor_to_actor_distance, get_actor_anchor
 from engine.utils import safe_log
-from engine import forms, hero_classes, traps, evoker
+from engine import forms, hero_classes, traps, evoker, campaign_magic
 from model import warcraft_spells
 
 
@@ -29,6 +29,8 @@ def effect(target, name, source=None):
 
 
 def apply(target, name, source, turns, expiry="end", value=0):
+    if name in getattr(target, "sheet_traits", {}).get("condition_immunities", ()):
+        return
     if not hasattr(target, "effects"):
         target.effects = []
     old = effect(target, name, source)
@@ -74,18 +76,18 @@ def slot_for(a, spell):
 
 def reset(a):
     warlock = getattr(a, "classes", {}).get("Warlock", 0) if getattr(a, "separate_pact", False) else 0
-    if not getattr(a, "builds", None) and not warlock:
-        return
     forms.restore_sheet(a)
     warcraft_spells.reset_spells(a)
     a.strategy = getattr(a, "strategy", "Balanced")
     a.role = getattr(a, "role", "Balanced")
     a.sheet_traits = getattr(a, "sheet_traits", {})
     end_vampiric(a)
-    if effect(a, "Aid"):
-        a.maxHealth -= 5
+    if aid := effect(a, "Aid"):
+        a.maxHealth -= aid.value or 5
         a.health = min(a.health, a.maxHealth)
     a.effects = []
+    if not getattr(a, "builds", None) and not warlock:
+        return
     a.resource_max = {}
     a.used_features = set()
     a.temp_hp = 0
@@ -93,6 +95,8 @@ def reset(a):
     a.creature_type = "Humanoid"
     cha, wis = stat(a, "Charisma"), stat(a, "Wisdom")
     pools = a.resource_max
+    if trained(a, "Touch of the Grave"):
+        pools["Touch of the Grave"] = 1
     if warlock:
         a.pact_level = min(5, (warlock + 1) // 2)
         pools["Pact Magic"] = 1 + sum(warlock >= x for x in (2, 11, 17))
@@ -138,6 +142,7 @@ def reset(a):
     if level(a, "druid") >= 2:
         pools["Wild Shape"] = 2 + int(level(a, "druid") >= 6) + int(level(a, "druid") >= 17)
     hero_classes.reset(a)
+    evoker.pools(a, pools)
     a.resources = dict(pools)
     for key, remaining in getattr(a, "starting_resources", {}).items():
         if key in pools:
@@ -157,6 +162,7 @@ def spend(a, key, amount=1):
 
 
 def rest(a, long=False):
+    evoker.rest(a, long)
     for key, maximum in a.resource_max.items():
         if long or key in ("Focus", "Superiority Dice", "Pact Magic", "Dispersion"):
             a.resources[key] = maximum
@@ -178,8 +184,12 @@ def tick(a, grid, timing):
 
 
 def begin(actor, grid):
+    from engine import death_knight
+
+    death_knight.begin(actor, grid)
     tick(actor, grid, "start")
     warcraft_spells.turn_start(actor, grid)
+    campaign_magic.begin(actor, grid)
     burning = effect(actor, "Burning")
     if burning:
         from engine.combat import takeDmg
@@ -187,6 +197,8 @@ def begin(actor, grid):
         takeDmg(burning.source, actor, sum(rollDice(burning.value, 4, grid)), grid, "Fire")
     if effect(actor, "Chains of Ice"):
         actor.speed //= 2
+    if effect(actor, "Slow"):
+        actor.speed = max(0, actor.speed - 10)
     if effect(actor, "Frostscythe") or effect(actor, "Azure Strike"):
         actor.speed = max(0, actor.speed - 10)
     if effect(actor, "Remorseless Winter"):
@@ -203,6 +215,9 @@ def begin(actor, grid):
 
 
 def end(actor, grid):
+    from engine import enfeeblement
+
+    enfeeblement.end(actor, grid)
     traps.end(actor, grid)
     evoker.end(actor, grid)
     warcraft_spells.turn_end(actor, grid)
@@ -228,6 +243,10 @@ def end(actor, grid):
             if entry.remaining <= 0:
                 actor.effects.remove(entry)
 
+    from engine import death_knight
+
+    death_knight.end(actor, grid)
+
 
 def end_vampiric(actor):
     entry = effect(actor, "Vampiric Blood")
@@ -249,7 +268,7 @@ def mitigate(a, t, grid, damage_type, amount):
     resist |= bool(
         effect(t, "Apotheosis") and damage_type in ("Bludgeoning", "Piercing", "Radiant", "Slashing")
     )
-    resist |= bool(effect(a, "Fiery Brand", t))
+    resist |= bool(effect(a, "Fiery Brand", t) or campaign_magic.bonded(t, grid))
     resist |= bool(effect(t, "Warding Maneuver") or effect(t, "Dispersion"))
     feats = getattr(a, "sheet_traits", {}).get("feats", ())
     if (
@@ -269,7 +288,9 @@ def mitigate(a, t, grid, damage_type, amount):
             for x in allies(t, grid)
         )
     if ward or resist:
-        return amount // 2
+        amount //= 2
+    if damage_type in traits.get("vulnerabilities", ()):
+        amount *= 2
     return amount
 
 
@@ -330,6 +351,10 @@ def on_strike(actor, target, weapon, grid, critical, reaction):
     bonus.extend(traps.on_strike(actor, target, weapon, grid, critical, reaction))
     bonus.extend(evoker.on_strike(actor, target, weapon, grid, critical, reaction))
     bonus.extend(warcraft_spells.on_hit(actor, target, weapon, grid, critical))
+    from engine import death_knight
+
+    bonus.extend(campaign_magic.on_strike(actor, target, grid, critical, reaction))
+    bonus.extend(death_knight.on_strike(actor, target, weapon, grid, critical, reaction))
     if effect(actor, "Ebon Might"):
         bonus.append((sum(rollDice(2 if critical else 1, 4, grid)), "Force"))
     if not getattr(actor, "builds", {}):
@@ -344,73 +369,6 @@ def on_strike(actor, target, weapon, grid, critical, reaction):
             (sum(rollDice(multiplier, superiority(actor), grid)), getattr(weapon, "damage_type", ""))
         )
         apply(target, "Mortal Strike", actor, 2)
-    melee = weapon.attackType == "Melee"
-    dk = level(actor, "death_knight")
-    if dk and melee:
-        if dk >= 11:
-            bonus.append((sum(rollDice(multiplier, 8, grid)), "Necrotic"))
-        if (
-            weapon.name == actor.rune_weapon
-            and level(actor, "death_knight.unholy")
-            and "Unholy" not in actor.used_features
-            and any(
-                x in weapon.name.lower()
-                for x in ("greatsword", "greataxe", "maul", "halber", "lance", "glaive", "pike")
-            )
-        ):
-            actor.used_features.add("Unholy")
-            bonus.append((max(1, stat(actor, "Charisma")), "Necrotic"))
-        if getattr(actor, "strike_option", None) == "Leeching Strike" and actor.hasBonusAction:
-            from engine.combat import takeHealing
-
-            actor.spellSlots["3"] -= 1
-            actor._slot_spent = True
-            actor.hasBonusAction = False
-            bonus.append((sum(rollDice(3 * multiplier, 8, grid)), "Necrotic"))
-            takeHealing(actor, actor, sum(rollDice(3, 4, grid)), grid, spell=True)
-        elif getattr(actor, "strike_option", None) == "Scourge Strike" and actor.hasBonusAction:
-            actor.spellSlots["1"] -= 1
-            actor._slot_spent = True
-            actor.hasBonusAction = False
-            bonus.append((sum(rollDice(2 * multiplier, 6, grid)), "Necrotic"))
-            dc = 8 + stat(actor, "Charisma") + actor.proficiency
-            if rollSave(target, "Constitution", dc, grid):
-                apply(target, "Poisoned", actor, 10, "target_end", dc)
-        elif dk >= 2 and not reaction and actor.hasBonusAction and actor.strategy != "Conservative":
-            slot = 1 if spend(actor, "Rune Strike") else 0
-            if not slot and not getattr(actor, "_slot_spent", False):
-                available = [int(k) for k, n in actor.spellSlots.items() if k != "0" and n]
-                if available:
-                    slot = (max if actor.strategy in ("Aggressive", "All-in") else min)(available)
-                    actor.spellSlots[str(slot)] -= 1
-                    actor._slot_spent = True
-            if slot:
-                actor.hasBonusAction = False
-                n = slot + 1 + int(getattr(target, "creature_type", "") == "Celestial")
-                amount = sum(rollDice(n * multiplier, 8, grid))
-                bonus.append((amount, "Necrotic"))
-                safe_log(f"{actor.name} uses Rune Strike ({amount} Necrotic).", grid)
-                if actor.rune_weapon and actor.resources.get("Runic Power"):
-                    rune = hero_classes.runic_power(actor, target, grid)
-                    if rune == "blood" and actor.health < actor.maxHealth:
-                        spend(actor, "Runic Power")
-                        actor.pending_blood = amount
-                    elif rune == "unholy":
-                        spend(actor, "Runic Power")
-                        apply(target, "Unholy curse", actor, 2)
-                    elif rune == "frost":
-                        from engine.combat import takeDmg
-
-                        spend(actor, "Runic Power")
-                        frost = sum(rollDice(2, 6, grid))
-                        bonus.append((frost, "Cold"))
-                        for other in units(grid):
-                            if (
-                                other is not target
-                                and other not in allies(actor, grid)
-                                and nearby(target, other, grid, 10)
-                            ):
-                                takeDmg(actor, other, frost, grid, "Cold")
     if effect(target, "Death and Decay", actor):
         bonus.append((sum(rollDice(multiplier, 6, grid)), "Necrotic"))
     if effect(target, "Hunter's Mark", actor):
@@ -468,6 +426,10 @@ def reaction_spell(actor, grid, name):
 
 def on_heal(actor, target, grid, actual, spell=False):
     forms.on_heal(actor, target, grid, actual, spell)
+    if spell:
+        from engine import death_knight
+
+        death_knight.life_bond(target, grid, actual)
     if actual and spell and level(actor, "priest.discipline") >= 3:
         apply(target, "Atonement", actor, 2)
     if actual and spell and level(actor, "paladin.holy") >= 3:
@@ -520,6 +482,8 @@ def on_cast(actor, grid, spell_name, slot_level, damaged_targets):
 
 
 def target_rule(name):
+    if campaign_magic.rule(name):
+        return campaign_magic.rule(name)
     if evoker.target_rule(name):
         return evoker.target_rule(name)
     if traps.target_rule(name):
@@ -587,6 +551,13 @@ def legal_target(actor, grid, name, coord):
     target = grid.arrayCenters.get(coord)
     if not target or not target.alive:
         return False
+    if name == "Natural Weaponry: Shove":
+        from engine.size_utils import get_size_cat
+
+        if get_size_cat(target) in ("Huge", "Gargantuan"):
+            return False
+    if campaign_magic.rule(name):
+        return campaign_magic.legal(actor, grid, name, target)
     if name == traps.STING and not traps.can_sting(actor, target, grid):
         return False
     if side == "self":
@@ -616,8 +587,11 @@ def options(a, grid):
     if effect(a, "Burning"):
         yield "Extinguish", "action", effect(a, "Burning").value * 2
     if not getattr(a, "builds", {}):
+        if effect(a, "Dragon's Breath"):
+            yield from evoker.options(a, grid)
         return
     pools = a.resources
+    yield from campaign_magic.options(a, grid)
     yield from forms.options(a, grid)
     yield from hero_classes.options(a, grid)
     yield from traps.options(a, grid)
@@ -656,13 +630,6 @@ def options(a, grid):
                 "action",
                 18 if a.health < a.maxHealth else 5,
             )
-    if (
-        pools.get("Sorcery Points", 0) >= 2
-        and "Quickened Spell" in a.sheet_traits.get("feats", ())
-        and "Fire Bolt" in a.spells
-        and not getattr(a, "_slot_spent", False)
-    ):
-        yield "Quickened Fire Bolt", "bonus_action", 10
     if pools.get("Death Coil"):
         limit = min(pools["Death Coil"], max(1, stat(a, "Charisma")))
         for n in range(1, limit + 1):
@@ -670,10 +637,13 @@ def options(a, grid):
             yield f"Death Coil heal {n}d8", "bonus_action", 4.5 * n
     if pools.get("Innate Sorcery") and not effect(a, "Innate Sorcery"):
         yield "Innate Sorcery", "bonus_action", 35
-    if pools.get("Hunter's Mark") and not any(
-        effect(t, "Hunter's Mark", a) and t.alive for t in units(grid)
-    ):
-        yield "Hunter's Mark", "bonus_action", 22
+    if "Hunter's Mark" in pools:
+        transfer = getattr(getattr(a, "concentration_spell", None), "spell_name", "") == "Hunter's Mark"
+        paid = not getattr(a, "_slot_spent", False) and a.spellSlots.get("1")
+        if (transfer or pools["Hunter's Mark"] or paid) and not any(
+            effect(t, "Hunter's Mark", a) and t.health > 0 for t in units(grid)
+        ):
+            yield "Hunter's Mark", "bonus_action", 22
     if pools.get("Soul Fragments"):
         yield (
             "Soul Cleave",
@@ -703,7 +673,9 @@ def choices(actor, grid):
     from engine.combat import myAction
 
     result = forms.totem_attacks(actor, grid)
-    if not getattr(actor, "builds", {}) and not effect(actor, "Burning"):
+    if not getattr(actor, "builds", {}) and not (
+        effect(actor, "Burning") or effect(actor, "Dragon's Breath")
+    ):
         return result
     origin = get_actor_anchor(actor, grid)
     for name, cost, value in options(actor, grid):
@@ -733,7 +705,7 @@ def choices(actor, grid):
             continue
         if side == "ally":
             target = max(legal, key=lambda t: t.maxHealth - t.health)
-            if name not in ("Beacon of Light", "Innervate"):
+            if name not in ("Beacon of Light", "Innervate", campaign_magic.BOND):
                 value = min(value, max(0, target.maxHealth - target.health))
                 if value and target.health <= 0:
                     value += 100
@@ -765,6 +737,8 @@ def execute(a, grid, choice):
     if len(choice.targets) != 1 or not legal_target(a, grid, name, choice.targets[0]):
         return False
     target = grid.arrayCenters[choice.targets[0]]
+    if campaign_magic.rule(name):
+        return campaign_magic.execute(a, grid, name, target)
     if forms.target_rule(name):
         return forms.execute(a, grid, choice)
     if hero_classes.target_rule(name):
@@ -833,14 +807,6 @@ def execute(a, grid, choice):
         a.maxHealth += 10
         apply(a, name, a, 10, "concentration", 10)
         a.concentration_spell = SimpleNamespace(spell_name=name, effect="")
-    elif name == "Quickened Fire Bolt":
-        from engine.combat import castSpellTurn
-        from dataclasses import replace
-
-        if not castSpellTurn(a, replace(choice, name="Fire Bolt", type="Sdmg"), grid):
-            return False
-        spend(a, "Sorcery Points", 2)
-        a._slot_spent = True
     elif name.startswith("Death Coil"):
         n = int(name.split()[-1].split("d")[0])
         spend(a, "Death Coil", n)
@@ -861,12 +827,23 @@ def execute(a, grid, choice):
     elif name == "Hunter's Mark":
         from engine.persistent import end_concentration
 
-        end_concentration(a, grid)
-        spend(a, name)
-        apply(target, name, a, 600)
-        from types import SimpleNamespace
-
-        a.concentration_spell = SimpleNamespace(spell_name=name, effect="")
+        previous = getattr(a, "concentration_spell", None)
+        transfer = getattr(previous, "spell_name", "") == name
+        if not transfer and not spend(a, name):
+            a.spellSlots["1"] -= 1
+            a._slot_spent = True
+        turns = getattr(previous, "remaining", 600) if transfer else 600
+        warcraft_spells._concentrate(a, grid, name, turns)
+        apply(target, name, a, turns, "concentration")
+        if level(a, "hunter.marksmanship") >= 3:
+            traits = getattr(target, "sheet_traits", {})
+            known = [
+                k + ": " + ", ".join(traits[k])
+                for k in ("resistances", "immunities", "vulnerabilities")
+                if traits.get(k)
+            ]
+            detail = " / ".join(known) or "No defenses recorded"
+            safe_log(f"Hunter's Lore · {target.name} · {detail}", grid)
     elif name == "Soul Cleave":
         spend(a, "Soul Fragments")
         amount = sum(rollDice(2 if level(a, "demon_hunter") >= 15 else 1, 12, grid)) + wis
@@ -1004,12 +981,15 @@ def recommend(actor, choices, grid):
                 continue
             a, b = (first, second) if first.action_type == "action" else (second, first)
             # Transformations, post-hit spells and companion commands change the available actions.
-            if a.name.startswith("Scourge Strike") or (
-                a.name == "Attack with Beast" and b.name == "Command Beast"
+            if (
+                a.name in (campaign_magic.SHINE, campaign_magic.SNARE)
+                or a.name.startswith(("Scourge Strike", "Leeching Strike"))
+                or (a.name == "Attack with Beast" and b.name == "Command Beast")
             ):
                 continue
-            if actor.spells.get(a.name, {}).get("lvl") and (
-                actor.spells.get(b.name, {}).get("lvl") or b.name == "Quickened Fire Bolt"
+            if actor.spells.get(evoker.base_spell(a.name), {}).get("lvl") and (
+                actor.spells.get(evoker.base_spell(b.name), {}).get("lvl")
+                or b.name.startswith("Quickened ")
             ):
                 continue
             follow = max(follow, worth)

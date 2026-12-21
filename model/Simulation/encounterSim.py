@@ -76,6 +76,10 @@ class Encounter:
             if not hasattr(actor, "actor_id"):
                 actor.actor_id = number
 
+        # Prepared encounters can start with depleted slots. Capture the actual
+        # pool on this detached copy before any casts or sorcery conversions.
+        starting_slots = {a: dict(getattr(a, "spellSlots", {})) for a in partyList + npcList}
+
         # Run combat and get results
         survivors, turns, winner = self.combat2(enemyList=enemy2List, partyList=party2List, grid=grid)
         self.winners.append((survivors, turns, winner))
@@ -92,10 +96,11 @@ class Encounter:
         npcList = [a for a in npcList if not getattr(a, "owner", None)]
         for actor in partyList + npcList:
             is_alive = actor in party2List and actor.health > 0
-            spell_slots_used = {}
-            for level, max_slots in getattr(actor, "maxSpellSlots", {}).items():
-                current_slots = actor.spellSlots.get(level, 0)
-                spell_slots_used[level] = max_slots - current_slots
+            # Net spend can be negative when a caster creates extra slots.
+            spell_slots_used = {
+                level: count - actor.spellSlots.get(level, 0)
+                for level, count in starting_slots[actor].items()
+            }
             
             combatStat['party_stats'].append({
                 'name': actor.name,
@@ -103,6 +108,7 @@ class Encounter:
                 'max_health': actor.maxHealth,
                 'health_percent': (max(0, actor.health) / actor.maxHealth * 100) if actor.maxHealth > 0 else 0,
                 'is_alive': is_alive,
+                'spell_slots_start': starting_slots[actor],
                 'spell_slots_used': spell_slots_used,
                 'spell_slots_remaining': dict(getattr(actor, "spellSlots", {}))
             })
@@ -128,6 +134,8 @@ class Encounter:
             for actor in totalList:
                 ready(actor,map)
         initList = {x:(r.randint(1,20) + initiative(x)) for x in totalList}
+        from engine import steeds
+        steeds.initiative(initList, map, position=grid is None)
         sortedInitList = dict(sorted(initList.items(), key = lambda x:x[1], reverse=True))
         turn = 0
         while len(map.party) != 0 and len(map.enemy) != 0:
@@ -152,6 +160,9 @@ class Encounter:
                             enemy.takeLegAction(map)
                             removeDeadActors(map, sortedInitList)
                 finish_turn(actor, map)
+                # Commanded summons can inflict lethal damage after the owner's action.
+                if getattr(actor, "undead_spirit", None) or getattr(actor, "steed", None):
+                    removeDeadActors(map, sortedInitList)
             tick_persistent_spells(map)
 
         survivors = [x.name for x in list(sortedInitList.keys()) if x.health > 0]
@@ -219,115 +230,25 @@ class Encounter:
             
             # Spell slot usage
             if getattr(character, "maxSpellSlots", None):
-                print(f"    Avg Spell Slots Used:")
+                print("    Avg Net Spell Slots Used:")
                 for level in sorted(character.maxSpellSlots.keys()):
                     if level == '0' or character.maxSpellSlots[level] == 0:
                         continue
                     total_used = sum(s['spell_slots_used'].get(level, 0) for s in char_stats)
                     avg_used = total_used / len(char_stats)
-                    max_slots = character.maxSpellSlots[level]
+                    max_slots = char_stats[0]['spell_slots_start'].get(level, 0)
                     print(f"      Level {level}: {avg_used:.1f}/{max_slots}")
         
         print("\n" + "="*60)
     
     def combat(self, enemyList, partyList):
-        map = Map(15, partyList, enemyList)
-        totalList = enemyList + partyList
-        initList = {x:(r.randint(1,20) + initiative(x)) for x in totalList}
-        sortedInitList = dict(sorted(initList.items(), key = lambda x:x[1], reverse=True))
-        turn = 0
-        while len(map.party) != 0 and len(map.enemy) != 0:
-            turn += 1
-            for actor in list(sortedInitList.keys()):
-                print('\t It is: '+actor.name+ ' turn w/ health = '+ str(actor.health) + '\n')
-                if not actor.alive: # if actor down dont take turn
-                    #print(actor.name, ' is down', actor.health)
-                    #print(map.party)
-                    if actor in map.party and not getattr(actor, "owner", None):
-                        #print(actor.name, 'rolling death saves')
-                        actor.rollDeathSave()
-                        fails, passes = sum(actor.deathSaves['fail']), sum(actor.deathSaves['pass'])
-                        if fails >= 3:
-                            #print('Actor failed death saves', actor.deathSaves, 'actor is dead, removing from map')
-                            if len(actorCoord) != 0:
-                                map.arrayCenters[actorCoord[0]] = ''
-                            del sortedInitList[actor]
-                            map.party.remove(actor)
-
-                    else:
-
-                        #print('\t Actor down, skipping turn and removing from initList\n')
-                        
-                        del sortedInitList[actor]
-                    if actor.health != 1:
-                        continue 
-                #print('Check to see who is dead.')
-                for deadActor in list(sortedInitList.keys()):
-                    if 0 >= int(deadActor.health): # if actor down dont take turn
-                        
-                        
-                        if deadActor in map.enemy:
-                            #print('\t', deadActor.name, ' is down', deadActor.health)
-                        
-                            #print('\t\t Removing dead actor from map to prevent over targeting.\n')
-                            actorCoord = [coord for coord in list(map.arrayCenters) if map.arrayCenters[coord] == deadActor]
-                            #print(deadActor.name, 'is enemy')
-                            index = enemyList.index(deadActor)
-                            if len(actorCoord) != 0:
-                                map.arrayCenters[actorCoord[0]] = ''
-                            del map.enemy[index]
-                            
-                        
-                        continue 
-                if actor.legRes >= 1 and len(actor.cc) > 0: # if cced and has legendary resistance... use it and continue
-                    actor.legRes = actor.legRes - 1
-                    #print('\t Actor used Leg Res to not be cced : '+actor.name+ ' has  '+ str(actor.legRes) + ' more\n')
-                    actor.cc = []
-                elif len(actor.cc) > 0: # if actor cced then spend turn trying to save
-                    outcome = actor.rollSave(actor.cc[1][0], actor.cc[2]) 
-                    #print('\t Actor cced, trying to save...either way no turn taken \n')
-                    if outcome: # if failed save... still cced
-                        continue
-                    else: # if passed save... no long cced
-                        actor.cc = []
-                        continue    
-                #else: # if not down and not cced... takeTurn
-                if actor in map.enemy: # if on enemy list your enemy is the party
-                    actor.legActions = actor.maxLegActions
-                    for zero in map.party: # remove zeros from targetting for overkill
-                        if zero.health <= 0:
-                            map.party.remove(zero)
-                            actorCoord = [coord for coord in list(map.arrayCenters) if map.arrayCenters[coord] == zero][0]
-                            map.arrayCenters[actorCoord] = ''
-                    if len(map.party) == 0: # if enemies already down... skip turn
-                        #print('\t Party is down \n')
-                        continue
-                    actor.takeTurn(map)
-                    
-                else: # if not on enemy list your enemy is enemyList
-                    for zero in map.enemy: # remove zeros from targetting for overkill
-                        if zero.health <= 0:
-                            map.enemy.remove(zero)
-                            actorCoord = [coord for coord in list(map.arrayCenters) if map.arrayCenters[coord] == zero][0]
-                            map.arrayCenters[actorCoord] = ''
-                    if len(map.enemy) == 0: # if enemies already down... skip turn
-                        continue
-                    actor.takeTurn(map)
-                    for enemy in map.enemy:
-                        if enemy.legActions >= 1:
-                            thing = 1
-                            #print('\t Legendary Action taken by: ' + enemy.name + '\n')
-                            enemy.takeLegAction(map)
-
-        survivors = [x.name for x in list(sortedInitList.keys()) if x.health > 0]
-        if len(enemyList) == 0:
-            winner = 'Party'
-        else:
-            winner = 'Enemy'
-        #print('Winner: ' + winner+ '. Turns: '+ str(turn) + '. Survivors: ' + str(survivors) + '\n')
-        return survivors, turn, winner
+        """Keep the legacy entry point on the shared initiative and death-save rules."""
+        return self.combat2(enemyList, partyList)
 
     def runStats(self, sims):
+        # Optional source-only plotting dependencies are excluded from the desktop build.
+        import matplotlib.pyplot as plt
+        import pandas as pd
 
         unpackedState = []
         for state in self.partyState:

@@ -91,6 +91,12 @@ def calcMoveHexes(actor, map_obj, type=None):
     speed = int(actor.speed / 5)
     limit = speed * 2 if type == 'dash' else speed
 
+    from engine import steeds
+    if steeds.can_phase(actor):
+        costs, _ = steeds.routes(actor, map_obj, limit)
+        return [map_obj._coord_idx[c] for c in costs
+                if c not in walls and arrayCenters[c] in ("", actor)]
+
     # Convert wall coord-tuples to _coord_idx indices for fast BFS lookup
     wall_idx_set = {map_obj._coord_idx[c] for c in walls if c in map_obj._coord_idx}
 

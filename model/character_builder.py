@@ -86,6 +86,8 @@ def grants(key, level):
     item = PRESETS[key]
     group = item["group"]
     result = ["Rune Strike"] if group == "Death Knight" and level >= 2 else []
+    if group == "Hunter":
+        result.append("Hunter's Mark")
     levels, columns = _TABLES.get(group, ((), {}))
     for column in ("*", item["spec"]):
         for threshold, entry in zip(levels, columns.get(column, "").split("|")):
@@ -158,7 +160,12 @@ def quick_build(key, level):
         "hunter.marksmanship": ["Archery", "Colossus Slayer"],
     }
     traits = {"feats": defaults[key]} if key in defaults else {}
+    if key == "hunter.marksmanship":
+        traits["masteries"] = ["Longbow", "Heavy Crossbow"]
+        traits["saves"] = ["Strength", "Dexterity"]
     prepared = list(_STARTERS.get(base, []))
+    if key == "hunter.marksmanship":
+        prepared.append("Ensnaring Strike")
     if item["group"] == "Hunter":
         prepared.extend(
             name
@@ -211,7 +218,14 @@ EXAMPLES = {
             [weapon("Unarmed Strike", -1, "0d4", damage=0)],
             "Fire Bolt|Message|Shocking Grasp|Mage Hand|Light|Thunderclap|Arcane Pulse|Burning Hands|Detect Magic|Jump|Living Flame|Shield|Misty Step|Flaming Sphere|Arcane Vigor|Gust of Wind|Counterspell",
             resistances=["Lightning"],
-            feats=["Hot Streak", "Quickened Spell", "Transmuted Spell"],
+            feats=[
+                "Hot Streak",
+                "Quickened Spell",
+                "Transmuted Spell",
+                "Blood Elf Lineage",
+                "Mark of Storm",
+                "Fey Ancestry",
+            ],
             saves=["Constitution", "Charisma"],
             immunities=["Magical Sleep"],
         ),
@@ -229,7 +243,8 @@ EXAMPLES = {
             "Command|Shield of Faith|Bless|Frostscythe|Prayer of Healing|Zone of Truth|Find Steed",
             immunities=["Critical Hits"],
             saves=["Wisdom", "Charisma"],
-            feats=["Great Weapon Fighting", "Savage Attacker"],
+            feats=["Great Weapon Fighting", "Savage Attacker", "Draconic Flight"],
+            masteries=["Lance", "Halberd"],
         ),
         _example(
             "Le Stryge",
@@ -244,7 +259,8 @@ EXAMPLES = {
             ],
             "Cure Wounds|Shield of Faith|Chains of Ice|Prayer of Healing|Warding Bond|Find Steed",
             saves=["Wisdom", "Charisma"],
-            feats=["Great Weapon Fighting", "Savage Attacker"],
+            feats=["Great Weapon Fighting", "Savage Attacker", "Draconic Flight"],
+            masteries=["Greatsword", "Halberd"],
         ),
         _example(
             "Throbis Warcroft",
@@ -253,11 +269,12 @@ EXAMPLES = {
             39,
             11,
             [weapon("Unarmed Strike", 4, "0d4", damage=5)],
-            "Shield of Faith|Shining Smite|Aid|Find Steed",
+            "Shield of Faith|Shining Smite|Aid|Find Steed|Frostscythe|Chains of Ice",
             resistances=["Necrotic"],
             immunities=["Magical Sleep"],
             saves=["Wisdom", "Charisma"],
-            feats=["Pack Fighting", "Savage Attacker"],
+            feats=["Pack Fighting", "Savage Attacker", "Touch of the Grave", "Will of the Forsaken"],
+            masteries=["Shortsword", "Halberd"],
         ),
     )
 }
@@ -292,8 +309,16 @@ def preview(record):
                 ]
                 rune = record.get("sheet_traits", {}).get("rune_weapon") or next(iter(items), None)
                 lines.append("Rune weapon: " + (rune if rune in items else "none — check equipment"))
-        if grants(key, level):
-            lines.append("Always prepared: " + ", ".join(grants(key, level)))
+        names = grants(key, level)
+        if key.startswith("death_knight.") and level >= 3:
+            from engine.hero_classes import grants_for
+            from types import SimpleNamespace
+
+            names = grants_for(
+                SimpleNamespace(rune_weapon=rune if rune in items else None), key, level, names
+            )
+        if names:
+            lines.append("Always prepared: " + ", ".join(names))
     return "\n".join(lines + coverage(record))
 
 
@@ -342,7 +367,10 @@ def resolve(actor, record, catalog):
     actor.granted_spells = {}
     actor.manual_spells = set()
     for key, level in actor.builds.items():
-        actor.granted_spells.update(dict.fromkeys(grants(key, level), PRESETS[key]["base"]))
+        from engine.hero_classes import grants_for
+
+        names = grants_for(actor, key, level, grants(key, level))
+        actor.granted_spells.update(dict.fromkeys(names, PRESETS[key]["base"]))
     actor.spells = {}
     for name in sorted(
         set(actor.granted_spells) | (set(catalog) if actor.known_spells is None else actor.known_spells)
@@ -381,6 +409,9 @@ def resolve(actor, record, catalog):
         actor.spells[name] = resolved
         if (spell["combat"] != "y" or spell.get("manual")) and name not in (
             "Hunter's Mark",
+            "Ensnaring Strike",
+            "Shining Smite",
+            "Warding Bond",
             "Rune Strike",
             "Vampiric Blood",
             "Shield",
@@ -405,6 +436,14 @@ def resolve(actor, record, catalog):
             actor.manual_spells.add(name)
     if actor.builds.get("druid.feral", 0) >= 3 or actor.builds.get("druid.guardian", 0) >= 3:
         actor.manual_spells.difference_update(("Feral Prowl", "Roar of Ursoc"))
+    from engine import evoker, death_knight
+
+    evoker.prepare(actor)
+    death_knight.prepare(actor)
+    if any(k.startswith("death_knight.") for k in actor.builds):
+        actor.manual_spells.discard("Summon Undead")
+        if record.get("sheet_traits", {}).get("steed"):
+            actor.manual_spells.discard("Find Steed")
     actor.coverage_notes = coverage(record)
 
 
@@ -413,7 +452,7 @@ def coverage(record):
     for key, n in selections(record):
         if key.startswith("death_knight."):
             if n >= 5:
-                notes.append("Resolve steed and weapon mastery manually.")
+                notes.append("Check weapon masteries. Select a steed only if already summoned.")
             if n >= 3 and not any(
                 w["type"] == "Melee" and w["name"] != "Unarmed Strike" for w in record["weapons"]
             ):
@@ -421,7 +460,7 @@ def coverage(record):
         elif key in ("hunter.beast_mastery", "hunter.survival", "warlock.demonology"):
             notes.append("Companion stats and movement are approximate.")
         elif key.startswith("evoker."):
-            notes.append("Metamagic is limited to Quickened Fire Bolt. Check lineage powers manually.")
+            notes.append("Check metamagic and lineage selections under sheet traits.")
         elif key.startswith("hunter.marksmanship"):
             notes.append("Assumes Archery and Colossus Slayer. Verify equipment and feats.")
         else:

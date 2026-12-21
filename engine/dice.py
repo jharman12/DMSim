@@ -56,7 +56,7 @@ def rollDice(n, diceType, map_obj=None, context="", actor_name=None):
     return rolls
 
 
-def rollSave(actor, abilityType, dc, map_obj=None):
+def rollSave(actor, abilityType, dc, map_obj=None, *, condition=None):
     """
     Roll a saving throw. Returns True if failed (roll < dc), False if passed.
     Passes actor.name to the provider so it can decide per-save whether to
@@ -73,8 +73,20 @@ def rollSave(actor, abilityType, dc, map_obj=None):
         roll = r.randint(1, 20)
     mod = down_round((actor.modDict[abilityType] - 10) / 2)
     if abilityType in getattr(actor, 'sheet_traits', {}).get('saves', ()):
-        mod += actor.proficiency
+        mod += getattr(actor, "proficiency", 0)
+    mod = getattr(actor, "sheet_traits", {}).get("save_bonuses", {}).get(abilityType, mod)
     from engine.features import effect
+    from engine.campaign_magic import bonded
+    from engine import enfeeblement
+    if abilityType == "Strength" and enfeeblement.weakened(actor):
+        roll = min(roll, rollDice(1,20,map_obj,context="Ray of Enfeeblement",actor_name=actor.name)[0])
+    if map_obj is not None and bonded(actor, map_obj):
+        mod += 1
+    feats = getattr(actor,"sheet_traits",{}).get("feats",())
+    forsaken = condition in ("Charmed","Frightened") and "Will of the Forsaken" in feats
+    if forsaken or (condition == "Charmed" and "Fey Ancestry" in feats):
+        trait = "Will of the Forsaken" if forsaken else "Fey Ancestry"
+        roll = max(roll, rollDice(1,20,map_obj,context=trait,actor_name=actor.name)[0])
     if effect(actor,'Bless'):
         mod += sum(rollDice(1,4,map_obj))
     curse = effect(actor, 'Unholy curse')

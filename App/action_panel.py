@@ -316,7 +316,7 @@ class TurnActionPanel(QWidget):
                     continue
                 max_slots = maxSlots[level]
                 remaining = slot_data[level]
-                if max_slots == 0:
+                if not max_slots and not remaining:
                     continue
 
                 lbl = QLabel(f"Level {level}")
@@ -327,7 +327,7 @@ class TurnActionPanel(QWidget):
                 row.setSpacing(4)
                 self.spell_slot_widgets[level] = []
 
-                for i in range(max_slots):
+                for i in range(max(max_slots, remaining)):
                     slot = QCheckBox()
                     slot.setEnabled(False)
                     slot.setChecked(i < remaining)
@@ -346,6 +346,15 @@ class TurnActionPanel(QWidget):
                     """)
                     row.addWidget(slot)
                     self.spell_slot_widgets[level].append(slot)
+
+                convert = getattr(self, "convert_sorcery_slot", None)
+                if convert and remaining and "Sorcery Points" in getattr(actor, "resources", {}):
+                    missing = actor.resource_max["Sorcery Points"] - actor.resources["Sorcery Points"]
+                    if missing:
+                        button = QPushButton(f"Convert to {min(missing, int(level))} SP")
+                        button.setToolTip("Spend one slot to recover Sorcery Points")
+                        button.clicked.connect(lambda _, tier=int(level): convert(actor, tier))
+                        row.addWidget(button)
 
                 row.addStretch()
                 self.spell_slot_layout.addLayout(row)

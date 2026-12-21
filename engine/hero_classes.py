@@ -1,6 +1,6 @@
 """Death Knight and Demon Hunter rules from chapter 1, pp. 6-7 and 14."""
 
-from engine import features as f
+from engine import death_knight, features as f
 from engine.dice import rollDice, rollSave
 from engine.size_utils import get_actor_anchor, get_actor_footprint_coords
 from engine.targeting import drawLine
@@ -13,8 +13,36 @@ FROST = "Runic Mastery (Frost)"
 GLAIVE = "Warglaive Mastery"
 
 
+def grants_for(actor, key, level, names):
+    """Only the shared column is always prepared without an inscribed weapon."""
+    if key.startswith("death_knight.") and not getattr(actor, "rune_weapon", None):
+        common = {
+            "Rune Strike",
+            "Death Grip",
+            "Death and Decay",
+            "Summon Undead",
+            "Freedom of Movement",
+            "Circle of Power",
+        }
+        return [name for name in names if name in common]
+    return names
+
+
 def reset(a):
     dk = f.level(a, "death_knight")
+    if dk:
+        if f.trained(a, death_knight.FLIGHT):
+            a.resource_max[death_knight.FLIGHT] = 1
+        mount = getattr(a, "sheet_traits", {}).get("steed")
+        if dk >= 5 and (mount is True or str(mount).strip().lower() == "undead"):
+            from engine.steeds import STRIDE
+
+            a.resource_max[STRIDE] = 1
+        a.mounted = a.phasing = False
+        a.fly_speed = 0
+        a.undead_spirit = None
+        a.unholy_turn = None
+        a.light_weapon = None
     if dk >= 15:
         a.resource_max[MASTERY] = 1
     if dk >= 20:
@@ -34,6 +62,8 @@ def ready(a, grid):
 
 
 def target_rule(name):
+    if death_knight.target_rule(name):
+        return death_knight.target_rule(name)
     return {ASPECT: (0, "self"), FROST: (30, "enemy"), GLAIVE: (60, "enemy")}.get(name)
 
 
@@ -92,6 +122,7 @@ def torment(actor, target, grid):
 
 
 def options(a, grid):
+    yield from death_knight.options(a, grid)
     if _mastery(a, "frost"):
         yield FROST, "action", 26
     if (
@@ -161,6 +192,8 @@ def execute(a, grid, choice):
         or not f.legal_target(a, grid, choice.name, choice.targets[0])
     ):
         return False
+    if death_knight.target_rule(choice.name):
+        return death_knight.execute(a, grid, choice)
     aim = choice.targets[0]
     if choice.name == ASPECT and _invoke(a, ASPECT):
         f.apply(a, ASPECT, a, 100)

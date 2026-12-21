@@ -60,6 +60,8 @@ def attach(team):
         if pet:
             owner.companion = pet
             team.append(pet)
+    from engine.steeds import attach as attach_steeds
+    attach_steeds(team)
 
 
 def target_rule(name):

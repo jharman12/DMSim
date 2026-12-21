@@ -19,6 +19,7 @@ from engine.combat import takeDmg, rollDice, _parse_range_ft, monster_weapon_ave
 from engine.utils import dprint
 from model.weapon import WeaponNew
 from model.actor import Actor
+from model.srd_scores import combat_scores
 
 class Monster(Actor):
     is_player = False
@@ -338,14 +339,19 @@ def monster_from_record(name, record, spellbook=None):
     # The editor stores weapon names, older imports embed weapon records.
     by_name = {w.name: w for w in weapons}
     legendary = [deepcopy(by_name[w]) if isinstance(w, str) else _weapon(w) for w in actions]
-    return Monster(
+    actor = Monster(
         name=name, ac=data["ac"], health=hp, speed=data["speed"],
-        modDict=data["modDict"], weaponList=weapons, size=data["size"],
+        modDict=combat_scores(name, data), weaponList=weapons, size=data["size"],
         spells=data.get("spells", {}), multiAttack=data.get("multiAttack", {}),
         spellMod=data.get("spellAttackMod", 0), legRes=data.get("legRes", 0),
         legAction=[count, legendary], Image=data.get("image", data.get("Image")),
         spellbook=spellbook,
     )
+    from engine import defenses
+    from model.srd_scores import restore_weapons
+    restore_weapons(actor,name,data)
+    defenses.prepare(actor, name, data)
+    return actor
 
 
 RECORD_ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError)

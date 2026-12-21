@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
-from engine import companions, features, forms, martial, hero_classes
+from engine import companions, features, forms, martial, hero_classes, enfeeblement
 from engine.utils import safe_log, dprint
 from engine.dice import rollDice, rollSave, rollDeathSave, printDeathSaves
 from engine.targeting import (
@@ -98,6 +98,8 @@ def _safe_move(actor, dest_coord, map_obj):
 
 
 def removeDeadActors(map_obj, sortedInitList):
+    from engine import death_knight
+    death_knight.sync(map_obj, sortedInitList)
     totalList = map_obj.party + map_obj.enemy
     companions.dismiss_orphans(totalList)
     deadActors = [actor for actor in totalList if not actor.alive]
@@ -134,11 +136,12 @@ def reset_actor(actor):
     actor.hasAction = actor.hasBonusAction = True
     actor.reaction = 1
     actor._damage_dealt = 0
-    actor.effects = []
+    actor.savage_turn = actor.cleave_turn = None
     actor.temp_hp = 0
     actor.sneak_turn = actor.colossus_turn = None
     actor.fancy_footwork = set()
     features.reset(actor)
+    actor.health = actor.maxHealth
 
 
 def begin_turn(actor, map_obj):
@@ -153,6 +156,8 @@ def begin_turn(actor, map_obj):
     actor._taking_turn = True
     actor._commanded = False
     features.begin(actor, map_obj)
+    if getattr(actor, "groveling", False):
+        return False
     prone = features.effect(actor, "Prone")
     if prone and actor.speed > 0 and not getattr(actor, "restrained", None):
         cost = 5 if features.level(actor, "monk.brewmaster") >= 6 else actor.speed // 2
@@ -171,7 +176,8 @@ def begin_turn(actor, map_obj):
             actor.cc = []
         else:
             from_zone = len(actor.cc) > 3 and actor.cc[3]
-            if from_zone or not rollSave(actor, actor.cc[1][0], actor.cc[2], map_obj):
+            if from_zone or not rollSave(actor, actor.cc[1][0], actor.cc[2], map_obj,
+                                         condition=getattr(actor,"cc_condition",None)):
                 actor.cc = []
             return False
     return True
@@ -390,11 +396,8 @@ def available_actions(actor, map_obj):
                     else _best_dest(closestIndex, int(weap.range) / 5))
 
         if not actor.is_player:
-            if weap.name in actor.multiAttack.keys():
-                attackTimes = actor.multiAttack[weap.name]
-            else:
-                attackTimes = 1
-            avgDmg = attackTimes * monster_weapon_average(weap)
+            sequence = monster_sequence(actor, weap)
+            avgDmg = sum(monster_weapon_average(w) for w in sequence)
         else:
             attackTimes = 1 + actor.twoAttacks
             if isinstance(weap.diceType, list):
@@ -432,6 +435,8 @@ def available_actions(actor, map_obj):
             myRange = actor.spells[spell][1]['range']
             _spell_atype = 'action'
         else:
+            if features.level(actor, "death_knight") and spell in ("Command", "Ray of Enfeeblement"):
+                continue
             _spell_time = actor.spells[spell].get('time', '1 Action')
             if (actor.spells[spell].get('combat', 'n') == 'n'
                     or not features.slot_for(actor,actor.spells[spell])
@@ -713,6 +718,8 @@ def available_actions(actor, map_obj):
     ))
     turnChoices.extend(features.choices(actor, map_obj))
     turnChoices.extend(companions.choices(actor, map_obj))
+    if features.level(actor, "evoker"):
+        turnChoices.extend(features.evoker.variants(actor, turnChoices, map_obj))
     turnChoices = [c for c in turnChoices if getattr(actor, _budget(c), True)]
     turnChoice = features.recommend(actor,turnChoices,map_obj)
 
@@ -778,6 +785,9 @@ def _doBreakFree(actor, map_obj, turnChoice):
     failed = rollSave(actor, save_type, dc, map_obj)
     if not failed:
         actor.restrained = []
+        snare = features.effect(actor,"Ensnaring Strike")
+        if snare:
+            end_concentration(snare.source,map_obj)
         safe_log(f'\t{actor.name} breaks free from Restrained!', map_obj)
     else:
         safe_log(f'\t{actor.name} fails to break free and remains Restrained.', map_obj)
@@ -795,7 +805,10 @@ def doAction(actor, map_obj, turnChoice):
     if not getattr(actor, budget, True):
         return False
     kind = turnChoice.type
-    if kind == "feature":
+    if kind != "Wdmg" and features.level(actor, "evoker") and features.evoker.variant(turnChoice.name):
+        if not features.evoker.cast_variant(actor, map_obj, turnChoice):
+            return False
+    elif kind == "feature":
         execute = companions.execute if turnChoice.name in companions.COMMANDS else features.execute
         if not execute(actor, map_obj, turnChoice):
             return False
@@ -970,6 +983,7 @@ def takeHealing(actor, people, dmg, map_obj, *, spell=False):
 
 
 def attack_roll(actor, grid, *, advantage=False, disadvantage=False):
+    disadvantage = enfeeblement.next_attack(actor) or disadvantage
     prayer = features.effect(actor,'Guided Prayer')
     if prayer:
         advantage = True
@@ -991,6 +1005,7 @@ def _attack_hits(target, natural, modifier, grid):
     ac += 2 if features.effect(target,'Shield of Faith') else 0
     ac += 2 if features.effect(target,'Demon Spikes') else 0
     ac += features.evoker.ac_bonus(target)
+    ac += int(bool(features.campaign_magic.bonded(target, grid)))
     ac += 2 if features.effect(target,'Metamorphosis: Vengeance') else 0
     ac += 5 if shield else 0
     if natural!=20 and (total < ac or features.warding(target, grid, total)):
@@ -1036,6 +1051,8 @@ def castSpellTurn(actor, turnChoice, map_obj):
     innate = innate or forms.tree_spell(actor,spell)
     dc = int(spell.get("dc", actor.spellDC)) + int(bool(innate))
     from model.warcraft_spells import resolve_spell
+    if features.evoker.resolve_special(actor, map_obj, turnChoice, dict(spell, dc=dc), peopleTargeted):
+        return True
     if resolve_spell(actor, map_obj, turnChoice, dict(spell, dc=dc), peopleTargeted):
         return True
     # If this is a concentration spell, end any existing concentration first.
@@ -1047,7 +1064,8 @@ def castSpellTurn(actor, turnChoice, map_obj):
     critical = False
     if spell["attack"]:
         natural = attack_roll(actor, map_obj, advantage=bool(innate or features.effect(actor,'Combustion')
-                              or any(features.effect(t,'Freezing Trap') for t in peopleTargeted)),
+                              or any(features.effect(t,'Freezing Trap') or features.effect(t,'Shining Smite')
+                                     or getattr(t,"restrained",None) for t in peopleTargeted)),
                               disadvantage=any(hero_classes.disadvantage(actor,t) for t in peopleTargeted))
         modifier = int(spell.get("attack_mod", actor.spellAttackMod))
         if features.effect(actor,'Bless'):
@@ -1055,7 +1073,8 @@ def castSpellTurn(actor, turnChoice, map_obj):
         peopleHit = [x for x in peopleTargeted if _attack_hits(x, natural, modifier, map_obj)]
         critical = natural == 20 and len(peopleHit) == 1 and _can_crit(peopleHit[0])
     elif save:
-        peopleHit = [x for x in peopleTargeted if rollSave(x, save[0], dc, map_obj)]
+        peopleHit = [x for x in peopleTargeted if rollSave(x, save[0], dc, map_obj,
+                     **({"condition": spell["effect"]} if spell["effect"] in ("Charmed","Frightened") else {}))]
     else:
         peopleHit = peopleTargeted
     dmg = _roll_spell(spell, map_obj, critical)
@@ -1107,10 +1126,21 @@ def castSpellTurn(actor, turnChoice, map_obj):
                 continue
             if spell['effect'] in ('Paralyzed','Restrained') and features.effect(person,'Tree of Life'):
                 continue
+            if spell["effect"] in getattr(person,"sheet_traits",{}).get("condition_immunities",()):
+                continue
             person.cc_condition = spell['effect']
             person.cc = [spell["lvl"], save, dc]
     features.on_cast(actor, map_obj, turnChoice.name, int(spell["lvl"]), damaged)
     return True
+
+
+def monster_sequence(actor, weapon):
+    """Mixed multiattacks use the right dice, reach and damage type on each roll."""
+    order = getattr(actor, "attack_sequences", {}).get(weapon.name)
+    if order:
+        by_name = {w.name:w for w in actor.weaponList}
+        return [by_name[name] for name in order]
+    return [weapon] * int(actor.multiAttack.get(weapon.name, 1))
 
 
 def monster_weapon_average(weapon):
@@ -1138,14 +1168,8 @@ def weaponAttack(actor, targets, weap, map_obj):
     if not targets:
         return
 
-    if not actor.is_player:
-        numAttack = int(actor.multiAttack[weap.name]) if weap.name in actor.multiAttack else 1
-        prof = 0
-    else:
-        numAttack = actor.twoAttacks + 1
-        prof = actor.proficiency
-
-    for i in range(numAttack):
+    sequence = [weap] * (actor.twoAttacks + 1) if actor.is_player else monster_sequence(actor, weap)
+    for i, weap in enumerate(sequence):
         target = targets[i % len(targets)]
         if not getattr(target, 'alive', 1):
             continue
@@ -1162,15 +1186,24 @@ def weaponAttack(actor, targets, weap, map_obj):
         resolve_strike(actor, target, weap, map_obj)
 
 
-def resolve_strike(actor, target, weap, map_obj, *, reaction=False):
+def resolve_strike(actor, target, weap, map_obj, *, reaction=False, cleave=False):
     """One hit check for a weapon, including an opportunity attack."""
+    from engine import death_knight
+    death_knight.attempt(actor, weap, reaction)
     martial.attempted(actor, target, weap, reaction)
     disadvantage = hasattr(map_obj, "party") and forms.disadvantage(actor, target, map_obj)
-    disadvantage |= hero_classes.disadvantage(actor,target)
+    disadvantage |= hero_classes.disadvantage(actor,target) or enfeeblement.strength_attack(actor,weap)
     disadvantage |= any(e.name=='Infernal Strike' and e.source is not target
                         for e in getattr(actor,'effects',()))
+    prone = features.effect(target, "Prone")
+    close = bool(prone and features.nearby(actor, target, map_obj, 5))
+    disadvantage |= bool((prone and not close) or features.effect(actor, "Prone") or getattr(actor, "restrained", None))
+    if weap.attackType == "Ranged" and features.level(actor,"hunter"):
+        disadvantage |= any(t.health > 0 and not t.cc and features.nearby(actor,t,map_obj,5)
+                            for t in features.units(map_obj) if t not in features.allies(actor,map_obj))
+    advantage = martial.consume_vex(actor, target) or close or features.effect(target,"Shining Smite") or getattr(target,"restrained",None)
     natural = attack_roll(actor, map_obj, disadvantage=disadvantage,
-                          advantage=getattr(actor, "advantage", False) or forms.invisible(actor) or bool(features.effect(actor, "Prowl")
+                          advantage=bool(advantage) or getattr(actor, "advantage", False) or forms.invisible(actor) or bool(features.effect(actor, "Prowl")
                           or features.effect(target,'Freezing Trap')))
     modifier = int(weap.attackMod) + (actor.proficiency if actor.is_player else 0)
     if features.effect(actor,'Bless'):
@@ -1181,6 +1214,8 @@ def resolve_strike(actor, target, weap, map_obj, *, reaction=False):
         safe_log(f"{actor.name} misses against {target.ac}", map_obj)
         redirect = forms.redirect(actor, target, weap, map_obj)
         if not redirect:
+            if martial.mastery(actor,weap) == "greatsword":
+                takeDmg(actor, target, max(0, features.stat(actor,"Strength")), map_obj, "Slashing")
             forms.after_attack(actor, target, weap, map_obj, natural, reaction)
             return
         target = redirect
@@ -1190,6 +1225,8 @@ def resolve_strike(actor, target, weap, map_obj, *, reaction=False):
         count = int(weap.diceCount) * (2 if critical else 1)
         sides = int(re.findall(r'\d+', weap.diceType)[0])
         dmg = martial.weapon_damage(actor, weap, count, sides, map_obj)
+        if cleave:
+            dmg -= max(0, features.stat(actor,"Strength"))
         dmg += martial.bonus_damage(actor, target, weap, map_obj, critical)
         dmg += actor.classMeleeDmg([2 if critical else 1], dmg, map_obj=map_obj,
                                    melee=not reaction and weap.attackType == "Melee")
@@ -1198,18 +1235,27 @@ def resolve_strike(actor, target, weap, map_obj, *, reaction=False):
     if weap.attackType == "Melee":
         dmg += features.melee_adjust(actor, target, map_obj)
     extras = features.on_strike(actor, target, weap, map_obj, critical, reaction)
-    dealt = takeDmg(actor, target, dmg, map_obj, getattr(weap, "damage_type", ""), extras=extras,attack=True)
+    from engine.defenses import physical_resistance
+    kind = martial.damage_type(weap)
+    if kind in ("Bludgeoning", "Slashing", "Piercing") and physical_resistance(target, weap):
+        if not features.campaign_magic.bonded(target,map_obj):
+            dmg //= 2
+    dealt = takeDmg(actor, target, dmg, map_obj, kind, extras=extras,attack=True)
     # An immune target never reaches the damage callback.
     if getattr(actor, "pending_blood", 0):
         actor.pending_blood = 0
     forms.after_attack(actor, target, weap, map_obj, natural, reaction)
+    if actor.is_player:
+        martial.after_hit(actor, target, weap, map_obj, dealt, reaction)
     return dealt
 
 
 def takeDmg(actor, target, dmg, map_obj, damage_type="", *, extras=(),attack=False):
     parts = [(dmg,damage_type),*extras]
+    reduction = enfeeblement.penalty(actor,map_obj)
     if attack:
-        reduction = hero_classes.on_hit(actor,target,map_obj)
+        reduction += hero_classes.on_hit(actor,target,map_obj)
+    if reduction:
         for index,(amount,kind) in enumerate(parts):
             if reduction<=0:
                 break
@@ -1249,6 +1295,23 @@ def _apply_damage(actor, target, parts, map_obj):
             resolved, dmg = kept, reduced
     if not dmg:
         return 0
+    # Resolve this once per damaging event, regardless of the number of damage types.
+    if (actor is not target and getattr(actor, "resources", {}).get("Touch of the Grave")
+            and actor.health > 0 and target.health > 0 and target not in features.allies(actor,map_obj)
+            and "Necrotic" not in getattr(target, "sheet_traits", {}).get("immunities", ())):
+        missing = actor.maxHealth - actor.health
+        worthwhile = missing >= 5 or target.health > dmg or actor.strategy == "All-in"
+        ask = getattr(getattr(map_obj, "graphicsViewer", None), "ask_grave", None)
+        mode = getattr(actor, "reaction_mode", "Automatic")
+        trigger = ask(actor, target) if mode == "Ask" and ask else worthwhile and mode != "Never"
+        if trigger and features.spend(actor, "Touch of the Grave"):
+            extra = features.mitigate(actor, target, map_obj, "Necrotic", sum(rollDice(3,4,map_obj)))
+            if extra:
+                resolved.append(("Necrotic",extra))
+                dmg += extra
+                takeHealing(actor,actor,extra,map_obj)
+                safe_log(f"{actor.name} uses Touch of the Grave for {extra} Necrotic damage.",map_obj)
+    bond = features.campaign_magic.bonded(target, map_obj)
     was_up = target.health > 0
     absorbed = min(dmg, getattr(target, "temp_hp", 0))
     target.temp_hp = getattr(target, "temp_hp", 0) - absorbed
@@ -1289,6 +1352,8 @@ def _apply_damage(actor, target, parts, map_obj):
     for index, (kind, amount) in enumerate(resolved):
         features.on_damage(actor, target, map_obj, kind, amount,
                            defeated and index == len(resolved) - 1)
+    if bond:
+        takeDmg(actor, bond.source, damage_taken, map_obj)
     return damage_taken
 
 

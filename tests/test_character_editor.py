@@ -92,6 +92,36 @@ class CharacterTests(unittest.TestCase):
                 for key in ("builds", "mods", "weapons", "sheet_traits", "hp", "ac", "known_spells"):
                     self.assertEqual(saved[key], example[key])
 
+    def test_mount_masteries_and_sorcery_controls(self):
+        from types import SimpleNamespace
+        from PyQt5.QtWidgets import QPushButton
+        from App.action_panel import TurnActionPanel
+        from engine.evoker import convert_slot
+
+        editor = self.editor
+        for name in ("Dedun", "Ilnar"):
+            editor.quick_combo.setCurrentIndex(editor.quick_combo.findData(name))
+            editor.quick_apply.click()
+            if name == "Dedun":
+                editor.trait_inputs["steed"].setText("Undead")
+                editor.trait_inputs["masteries"].setText("Lance, Halberd")
+            editor.saveCharacter()
+        rider, caster = createPartyList(["Dedun", "Ilnar"], str(self.path.parent) + os.sep)
+        self.assertEqual(rider.sheet_traits["steed"], "Undead")
+        self.assertEqual(rider.sheet_traits["masteries"], ["Lance", "Halberd"])
+        self.assertNotIn("steed", caster.sheet_traits)
+        panel = TurnActionPanel()
+        self.addCleanup(panel.deleteLater)
+        panel._textScale = SimpleNamespace(SM=10, XS=9, size=lambda n:n)
+        panel.convert_sorcery_slot = convert_slot
+        caster.resources["Sorcery Points"] = 0
+        caster.spellSlots["3"] += 1
+        panel.buildSpellSlots(caster)
+        self.assertEqual(len(panel.spell_slot_widgets["3"]), 3)
+        next(b for b in panel.findChildren(QPushButton) if b.text()=="Convert to 2 SP").click()
+        self.assertEqual(caster.resources["Sorcery Points"], 2)
+        self.assertEqual(caster.spellSlots["2"], 2)
+
     def test_all_presets_and_manual_adjustments(self):
         editor = self.editor
         for key, preset in PRESETS.items():

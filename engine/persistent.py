@@ -195,9 +195,25 @@ def end_concentration(caster, map_obj) -> PersistentSpell | None:
         return None
     safe_log(f'\t{caster.name} loses concentration on {ps.spell_name}.', map_obj)
     caster.concentration_spell = None
+    if ps.spell_name == "Summon Undead":
+        from engine import death_knight
+        death_knight.dismiss(caster)
     if ps.spell_name == "Vampiric Blood":
         from engine.features import end_vampiric
         end_vampiric(caster)
+    if ps.spell_name in ("Shining Smite", "Ensnaring Strike"):
+        from engine import features
+        for target in features.units(map_obj):
+            entry = features.effect(target, ps.spell_name, caster)
+            if entry:
+                target.effects.remove(entry)
+                if ps.spell_name == "Ensnaring Strike":
+                    target.restrained = []
+    if ps.spell_name == "Ray of Enfeeblement":
+        target = getattr(ps, "target", None)
+        if target:
+            target.effects[:] = [entry for entry in target.effects if not (
+                entry.source is caster and entry.name in ("Ray of Enfeeblement", "Enfeebled attack"))]
     # Only remove the effects created by this caster.
     if ps.spell_name in ("Hunter's Mark", "Bless", "Shield of Faith", "Blistering Scales",
                          "Dream Flight","Breath of Eons","Tranquility"):

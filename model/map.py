@@ -119,8 +119,14 @@ class Map:
         destination = compute_footprint(coord, size, self)
         if any(c in self.walls or self.arrayCenters[c] not in ("", mover) for c in destination):
             return False
-        route = ([coord] if movement == "teleport"
-                 else self._walk_path(mover, origin, coord, budget_hexes))
+        from engine import steeds
+        phasable = movement == "walk" and steeds.can_phase(mover)
+        if movement == "teleport":
+            route = [coord]
+        elif phasable:
+            route = steeds.path(mover, self, coord, budget_hexes)
+        else:
+            route = self._walk_path(mover, origin, coord, budget_hexes)
         if route is None:
             return False
 
@@ -144,7 +150,10 @@ class Map:
             cells = entering
             mover._anchor_coord = step
             moved += 1
-            if not covered:
+            if phasable and (step in self.walls or any(v is not mover.steed for v in covered.values())):
+                moved += 1
+                steeds.enter(mover, self)
+            elif not covered:
                 last_open = step
             if movement == "walk":
                 forms.movement(mover, self)
@@ -163,7 +172,7 @@ class Map:
             if (not getattr(mover, "alive", True) or getattr(mover, "health", 1) <= 0
                     or (movement == "walk" and (mover.speed == 0 or getattr(mover, "restrained", None)))):
                 break
-        if covered:
+        if covered or (phasable and mover._anchor_coord in self.walls):
             for c in cells:
                 self.arrayCenters[c] = covered.get(c, "")
             self.repositionActor(mover, last_open)
@@ -172,6 +181,11 @@ class Map:
         if origin != last_open and self.graphicsViewer is not None:
             index = self.convertToViewerCoords(last_open)
             self.graphicsViewer.moveActor(mover, index, [self.convertToViewerCoords(c) for c in cells])
+        if origin != last_open:
+            from engine.campaign_magic import check_links
+            if movement == "walk" and getattr(mover, "mounted", False):
+                mover.mounted = steeds.follow_rider(mover, self)
+            check_links(mover, self)
         return last_open == coord
 
     def movement_cost(self, actor, start_index, end_index):

@@ -524,8 +524,8 @@ class CharacterEditor(QWidget):
         self.protector_input.setCurrentIndex(max(0, self.protector_input.findData(
             self.sheet_traits.get("protector", ""))))
         for key, field in self.trait_inputs.items():
-            if key in ("rune_weapon", "companion"):
-                field.setText(self.sheet_traits.get(key, ""))
+            if key in ("rune_weapon", "companion", "steed"):
+                field.setText(str(self.sheet_traits.get(key, "")))
             else:
                 field.setText(", ".join(self.sheet_traits.get(key, [])))
         self.trait_toggle.setChecked(bool(self.sheet_traits))
@@ -953,6 +953,15 @@ class CharacterEditor(QWidget):
             self.protector_input.addItem(mode, mode)
         grid.addWidget(QLabel("Spiritual Protectors"), 8, 0)
         grid.addWidget(self.protector_input, 8, 1)
+        for row, key, label, hint in (
+                (9, "masteries", "Weapon masteries", "Greatsword, Halberd"),
+                (10, "steed", "Summoned steed", "Leave blank or enter Undead, Celestial, Fey or Fiend")):
+            field = QLineEdit()
+            field.setAccessibleName(label)
+            field.setPlaceholderText(hint)
+            self.trait_inputs[key] = field
+            grid.addWidget(QLabel(label), row, 0)
+            grid.addWidget(field, row, 1)
         self.trait_grid = grid
         rune.textChanged.connect(self._refresh_preview)
         fields.hide()
@@ -968,6 +977,8 @@ class CharacterEditor(QWidget):
             'warlock.demonology' in builds or any(builds.get(k, 0) >= 3
                                                  for k in ('hunter.beast_mastery', 'hunter.survival')),
             brewer, brewer, builds.get('shaman.enhancement', 0) >= 3,
+            any(k.startswith(('death_knight.', 'hunter.')) for k in builds),
+            any(k.startswith('death_knight.') and n >= 5 for k, n in builds.items()),
         )
         for row, available in enumerate(active, 4):
             field = self.trait_grid.itemAtPosition(row, 1).widget()
@@ -984,7 +995,7 @@ class CharacterEditor(QWidget):
         for key, field in self.trait_inputs.items():
             values = [value.strip() for value in field.text().split(",") if value.strip()]
             if values:
-                traits[key] = field.text().strip() if key in ("rune_weapon", "companion") else values
+                traits[key] = field.text().strip() if key in ("rune_weapon", "companion", "steed") else values
             else:
                 traits.pop(key, None)
         return traits
