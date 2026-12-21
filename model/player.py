@@ -17,6 +17,7 @@ sys.path.insert(1, str(_root))
 from engine.dice import down_round, weibull, cone, col_round, rollDice
 from engine.utils import dprint
 from model.weapon import WeaponNew
+from engine.rules import configure, player_damage_type
 from model.actor import Actor
 
 
@@ -437,7 +438,9 @@ def createPartyList(nameList, path):
                                            attackMod=int(weapon['attack_mod']),
                                            diceType= weapon['dice_type'],
                                            diceCount= int(weapon['dice_count']),
-                                           dmgMod= int(weapon['damage_mod']))
+                                           dmgMod= int(weapon['damage_mod']),
+                                           material=weapon.get('material', ''),
+                                           damageTypes=weapon.get('damageTypes') or [player_damage_type(weapon)])
                                            
                                            for weapon in characters[name]['weapons']], 
                         type = characters[name]['class'],
@@ -446,4 +449,6 @@ def createPartyList(nameList, path):
                         size=characters[name].get('size', 'Medium'))
                         
                         for name in nameList if name in list(characters.keys())]
+    for actor in partyList:
+        configure(actor, characters[actor.name])
     return partyList

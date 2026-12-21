@@ -14,9 +14,9 @@ if getattr(sys, 'frozen', False):
     import app_paths as _ap
     dmSimPath = str(_ap.APP_ROOT)
 sys.path.insert(0, dmSimPath)
-from engine.combat import takeTurn, removeDeadActors
-from engine.dice import rollSave
-from engine.persistent import apply_zone_to_actor, tick_persistent_spells
+from engine.combat import begin_turn, legendary_responders, takeTurn, removeDeadActors
+from engine.rules import reset_resources
+from engine.persistent import tick_persistent_spells
 from engine.utils import dprint
 from model.map import Map
 
@@ -33,6 +33,7 @@ class interactiveEncounter:
         for actor in self.totalList:
             actor.health = actor.maxHealth
             actor.defineSpellSlots()
+            reset_resources(actor)
             actor.legRes = actor.maxLegRes
             actor.legActions = actor.maxLegActions
             actor.cc = []
@@ -165,74 +166,25 @@ class interactiveEncounter:
             for healthCheck in list(self.sortedInitList.keys()):
                 dprint('\t\t', healthCheck.name, healthCheck.health)
 
-            # --- Persistent zone effects at start of turn ---
-            actor_died = False
-            for ps in list(self.map.persistent_spells):
-                apply_zone_to_actor(ps, actor, self.map)
+            can_act = begin_turn(actor, self.map)
+            self.removeDeadActors()
+            if not self.sortedInitList:
+                return None
+            if not can_act:
+                self.nextTurn()
+                continue
+
+            if not self.map.enemy or not self.map.party:
+                return None
+            interactive = actor.name in getattr(self, 'interactive_actors', set())
+            turn = takeTurn(actor, self.map, interactive=interactive)
+            if interactive and turn is not None:
+                return turn
+            self.removeDeadActors()
+            for enemy in legendary_responders(actor, self.map):
+                enemy.takeLegAction(self.map)
                 self.removeDeadActors()
-                if actor not in self.map.party and actor not in self.map.enemy:
-                    actor_died = True
-                    break
-
-            if actor_died:
-                if not self.sortedInitList:
-                    return None
-                self.nextTurn()
-                continue
-
-            # --- Log restrained status ---
-            if getattr(actor, 'restrained', []):
-                self.map.combatLog(f'\t{actor.name} is Restrained (speed 0; can try to break free)')
-
-            # --- Crowd-control check ---
-            if actor.legRes >= 1 and len(actor.cc) > 0:
-                actor.legRes -= 1
-                actor.cc = []
-                self.nextTurn()
-                continue
-
-            if len(actor.cc) > 0:
-                zone_applied = len(actor.cc) > 3 and actor.cc[3] is True
-                if zone_applied:
-                    self.map.combatLog('\t' + actor.name + ' is incapacitated by the zone effect.')
-                    actor.cc = []
-                    self.nextTurn()
-                    continue
-                self.map.combatLog('\t' + actor.name + ' is cc\'ed. Rolling Save')
-                rollSave(actor, actor.cc[1][0], actor.cc[2])
-                actor.cc = []
-                self.nextTurn()
-                continue
-
-            # --- Actor takes their turn ---
-            if actor in self.map.enemy:
-                if len(self.map.party) == 0:
-                    return None
-                is_interactive = actor.name in getattr(self, 'interactive_actors', set())
-                if is_interactive:
-                    turn = takeTurn(actor, self.map, interactive=True)
-                    if turn is None:
-                        self.nextTurn()
-                        continue
-                    return turn
-                else:
-                    takeTurn(actor, self.map, interactive=False)
-                    self.nextTurn()
-                    continue
-            else:
-                if len(self.map.enemy) == 0:
-                    return None
-                is_interactive = actor.name in getattr(self, 'interactive_actors', set())
-                if is_interactive:
-                    turn = takeTurn(actor, self.map, interactive=True)
-                    if turn is None:
-                        self.nextTurn()
-                        continue
-                    return turn
-                else:
-                    takeTurn(actor, self.map, interactive=False)
-                    self.nextTurn()
-                    continue
+            self.nextTurn()
 
         dprint("calcTurn: hit max auto-step limit — returning None")
         return None

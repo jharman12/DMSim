@@ -445,11 +445,15 @@ class MonsterEditor(QWidget):
 
         dmg_mod = QSpinBox()
         dmg_mod.setRange(-10, 20)
+        from engine.rules import DAMAGE_TYPES
+        damage_type = QComboBox()
+        damage_type.addItems(["Untyped", *DAMAGE_TYPES])
+        damage_type.setToolTip("Damage type for the first group of dice")
 
         del_btn = QPushButton("Delete")
         del_btn.clicked.connect(lambda: self.delete_weapon(row))
 
-        for w in [name, atk_type, rng, atk_mod, dice_count, dice_type, dmg_mod, del_btn]:
+        for w in [name, atk_type, rng, atk_mod, dice_count, dice_type, dmg_mod, damage_type, del_btn]:
             row.addWidget(w)
 
         self.weapon_container.addLayout(row)
@@ -462,6 +466,7 @@ class MonsterEditor(QWidget):
             "dice_count": dice_count,
             "dice_type": dice_type,
             "damage_mod": dmg_mod,
+            "damage_type": damage_type,
             "delete_btn": del_btn,
             "layout": row
         })
@@ -939,6 +944,10 @@ class MonsterEditor(QWidget):
         for weap in weapons:
             self.add_weapon()
             w = self.weapon_widgets[-1]
+            w["original"] = weap
+            types = weap.get("damageTypes") or []
+            if types:
+                w["damage_type"].setCurrentText(types[0])
             w["name"].setText(weap.get("name", ""))
             w["type"].setCurrentText(weap.get("attackType", "Melee"))
             w["range"].setValue(int(weap.get("range", 5)))
@@ -948,7 +957,8 @@ class MonsterEditor(QWidget):
             dice_val = weap.get("diceType") or [4]
             if isinstance(count, list) and isinstance(dice_val, list) and len(count) > 1:
                 w["extra_dice"] = list(zip(count[1:], dice_val[1:]))
-                extra = " + ".join(f"{n}d{s}" for n, s in w["extra_dice"])
+                extra = " + ".join(f"{n}d{s} {types[i] if i < len(types) else ''}"
+                                   for i, (n, s) in enumerate(w["extra_dice"], 1))
                 w["layout"].addWidget(QLabel(f"+ {extra}"))
             if isinstance(dice_val, list):
                 dice_val = dice_val[0]
@@ -1031,6 +1041,7 @@ class MonsterEditor(QWidget):
             dice_str = w["dice_type"].currentText()
             dice_int = int(dice_str[1:])
             weapon_list.append({
+                **w.get("original", {}),
                 "name": w["name"].text(),
                 "attackType": w["type"].currentText(),
                 "range": w["range"].value(),
@@ -1039,6 +1050,12 @@ class MonsterEditor(QWidget):
                 "diceCount": [w["dice_count"].value()] + [n for n, _ in w.get("extra_dice", [])],
                 "dmgMod": w["damage_mod"].value()
             })
+            types = list(weapon_list[-1].get("damageTypes") or [""] * len(weapon_list[-1]["diceType"]))
+            types[0] = w["damage_type"].currentText().replace("Untyped", "")
+            if any(types):
+                weapon_list[-1]["damageTypes"] = types
+            else:
+                weapon_list[-1].pop("damageTypes", None)
         embedded = {item["name"]: item for item in previous.get("legActions", [0, []])[1]
                     if isinstance(item, dict) and "name" in item}
         selected = [entry["combo"].currentText() for entry in self.leg_action_weapon_inputs]

@@ -88,7 +88,8 @@ def calcMoveHexes(actor, map_obj, type=None):
     if start is None:
         return []
 
-    speed = int(actor.speed / 5)
+    from engine.rules import movement
+    speed = int(movement(actor) / 5)
     limit = speed * 2 if type == 'dash' else speed
 
     # Convert wall coord-tuples to _coord_idx indices for fast BFS lookup

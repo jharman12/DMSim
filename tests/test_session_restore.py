@@ -128,6 +128,33 @@ class SessionRestore(unittest.TestCase):
         w.turn_action_panel.buildSpellSlots(actor)
         self.assertEqual(w.turn_action_panel.spell_slot_layout.count(), 1)
 
+    def test_manual_special_attack_target_save_and_restore(self):
+        path = str(ROOT / 'actors' / 'savedObjs') + os.sep
+        enc = interactiveEncounter(createPartyList(['Galleus'], path), [],
+            createMonsterList(['Death Knight'], path), 20, str(ROOT / 'App/Maps/TestingMap.webp'))
+        w = self.window(enc)
+        w.show()
+        self.addCleanup(w.close)
+        enc.sortedInitList = dict.fromkeys(enc.enemy2List + enc.party2List, 1)
+        w.controller.set_interactive_actors({'Death Knight', 'Galleus'})
+        w.run_command()
+        self.app.processEvents()
+        w.map_view.fit_map()
+        w.turn_action_panel.action_dropdown.setCurrentText('Hellfire Orb')
+        self.assertEqual(w.map_view.spellAreaType, 'special')
+        grid = enc.map
+        idx = next(i for i, c in enumerate(grid._coord_list) if grid.arrayCenters[c] in grid.party)
+        self.click_hex(w, idx)
+        self.assertEqual(w.turnChoice.castCoord, grid._coord_list[idx])
+        data = self.save(w)
+        with patch('engine.special.rollSave', return_value=True):
+            w.takeTurnButton()
+        self.assertIn('Hellfire Orb', w.actor.cooldowns)
+        self.assertLess(grid.party[0].health, grid.party[0].maxHealth)
+        w.restore_from_save(data)
+        self.assertEqual(w.turnChoice.castCoord, grid._coord_list[idx])
+        self.assertFalse(w.actor.cooldowns)
+
     def weapon_turn(self):
         path = str(ROOT / 'actors/savedObjs') + os.sep
         enc = interactiveEncounter(

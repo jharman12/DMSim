@@ -3,6 +3,7 @@ Combat resolution: turn AI, weapon attacks, spell casting, damage, reactions.
 No Qt imports — fully testable.
 """
 import re
+from engine import rules, special
 from dataclasses import dataclass
 from typing import Optional
 
@@ -111,6 +112,37 @@ def removeDeadActors(map_obj, sortedInitList):
     return deadActors
 
 
+def legendary_responders(actor, grid):
+    """Use the same post-party-turn window in both encounter modes."""
+    if actor not in grid.party:
+        return
+    for enemy in list(grid.enemy):
+        if (grid.party and enemy.alive and enemy.legActions > 0 and not enemy.cc
+                and not rules.incapacitated(enemy)):
+            yield enemy
+
+
+def begin_turn(actor, grid):
+    """Apply automatic effects once before either UI selection or AI planning."""
+    from engine.persistent import apply_zone_to_actor
+    rules.start_turn(actor, grid)
+    special.delayed_hits(actor, grid)
+    for zone in list(grid.persistent_spells):
+        if actor.alive:
+            apply_zone_to_actor(zone, actor, grid)
+    if not actor.alive:
+        return False
+    if actor.cc:
+        from_zone = len(actor.cc) > 3 and actor.cc[3] is True
+        if from_zone or not actor.cc[1] or not rollSave(actor, actor.cc[1][0], actor.cc[2], grid, magical=True):
+            actor.cc = []
+        return False
+    if rules.incapacitated(actor):
+        safe_log(f'{actor.name} cannot act this turn', grid)
+        return False
+    return True
+
+
 def takeTurn(actor, map_obj, interactive=False, gViewer=None):
     """
     AI turn decision function.
@@ -147,7 +179,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
 
     # --- Restrained: speed is 0 this turn ---
     is_restrained = bool(getattr(actor, 'restrained', []))
-    effective_speed = 0 if is_restrained else actor.speed
+    effective_speed = rules.movement(actor)
 
     if actor in map_obj.enemy:
         aTargets = 'party'
@@ -246,8 +278,16 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
     turnChoices = []
     myCoord = map_obj._coord_list[myIndex]
 
+    for name, spec in getattr(actor, 'specialActions', {}).items():
+        if rules.available(actor, name):
+            score, aim, hits = special.suggest(actor, map_obj, spec)
+            turnChoices.append(myAction(name, 'special', score, len(hits), myCoord,
+                                        myCoord, hits, castCoord=aim))
+
     # --- Weapon choices ---
     for weap in actor.weaponList:
+        if not rules.available(actor, weap.name):
+            continue
         avgDmg = 0
         if int(minDist) > int((int(weap.range) + int(effective_speed)) / 5):
             turnChoices.append(myAction(
@@ -272,11 +312,9 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
         newCoord = _best_dest(closestIndex, int(weap.range) / 5)
 
         if not actor.is_player:
-            if weap.name in actor.multiAttack.keys():
-                attackTimes = actor.multiAttack[weap.name]
-            else:
-                attackTimes = 1
-            avgDmg = attackTimes * monster_weapon_average(weap)
+            avgDmg = sum(sum(rules.adjusted(closestGuy, rules.weapon_parts(
+                w, map_obj, average=True), weapon=w).values()) for w in rules.sequence(actor, weap)
+                if minDist * 5 <= w.range + effective_speed)
         else:
             attackTimes = 1 + actor.twoAttacks
             if isinstance(weap.diceType, list):
@@ -346,11 +384,11 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
 
                 anyOpenSpot = [
                     x for x in allyDistanceMatrix
-                    if x[0] <= actor.speed / 5 and x[1] <= spellRange
+                    if x[0] <= effective_speed / 5 and x[1] <= spellRange
                 ]
                 # Also allow casting if an ally is already within range from current position
                 allyInRange = any(
-                    map_obj.distanceCalc(myIndex, i) <= spellRange + actor.speed / 5
+                    map_obj.distanceCalc(myIndex, i) <= spellRange + effective_speed / 5
                     for i in partyList
                 )
                 if len(anyOpenSpot) == 0 and not allyInRange:
@@ -372,7 +410,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                     diceDmg = int(re.findall(r'\d+', di)[1])
                     avgDmg += 0.5 + diceCount * diceDmg / 2
 
-                hexLimit = spellRange + actor.speed / 5
+                hexLimit = spellRange + effective_speed / 5
                 lowestMissingHealth = [0, [myCoord]]
                 for index in partyList:
                     if map_obj.distanceCalc(myIndex, index) <= hexLimit:
@@ -467,11 +505,11 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                         action_type=_spell_atype
                     ))
         else:
-            hexLimit = (_parse_range_ft(myRange) / 5) + actor.speed / 5
+            hexLimit = (_parse_range_ft(myRange) / 5) + effective_speed / 5
             distance_hits = [index for index in enemyList if map_obj.distanceCalc(myIndex, index) <= hexLimit]
             anyOpenSpot = [
                 x for x in distanceMatrix
-                if x[0] <= actor.speed / 5 and x[1] <= _parse_range_ft(myRange) / 5
+                if x[0] <= effective_speed / 5 and x[1] <= _parse_range_ft(myRange) / 5
             ]
             if len(anyOpenSpot) == 0:
                 turnChoices.append(myAction(
@@ -501,7 +539,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                     if map_obj.distanceCalc(
                         map_obj._coord_idx[moveToCoord],
                         map_obj._coord_idx[myCoord]
-                    ) > actor.speed / 5:
+                    ) > effective_speed / 5:
                         moveToCoord = coordWithinReach(myCoord, closestCoord, reachLimit, map_obj)
                 else:
                     moveToCoord = coordWithinReach(myCoord, closestCoord, reachLimit, map_obj)
@@ -519,7 +557,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                     if map_obj.distanceCalc(
                         map_obj._coord_idx[moveToCoord],
                         map_obj._coord_idx[myCoord]
-                    ) > actor.speed / 5:
+                    ) > effective_speed / 5:
                         moveToCoord = coordWithinReach(myCoord, closestCoord, reachLimit, map_obj)
                 else:
                     moveToCoord = coordWithinReach(myCoord, closestCoord, reachLimit, map_obj)
@@ -539,14 +577,12 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
         save_type, break_dc = actor.restrained[0], actor.restrained[1]
         # Estimate average weapon damage the actor could deal if free (with full movement).
         best_current = max((float(c.mod) for c in turnChoices), default=0)
-        avg_weapon_dmg = 0
-        for weap in actor.weaponList:
-            for di in weap.diceType:
-                dc = weap.diceCount[weap.diceType.index(di)]
-                avg_weapon_dmg = max(avg_weapon_dmg, dc * di / 2 + weap.dmgMod)
-        if not actor.is_player:
-            attacks = actor.multiAttack.get(actor.weaponList[0].name, 1) if actor.weaponList else 1
-            avg_weapon_dmg *= attacks
+        if actor.is_player:
+            avg_weapon_dmg = max((w.diceCount * (int(w.diceType.lstrip('d')) + 1) / 2 + w.dmgMod
+                                  for w in actor.weaponList), default=0) * (1 + actor.twoAttacks)
+        else:
+            avg_weapon_dmg = max((sum(monster_weapon_average(w) for w in rules.sequence(actor, main))
+                                  for main in actor.weaponList), default=0)
         # Rough break-free value: expected damage if freed (discounted by ~50% chance to fail save)
         break_free_mod = avg_weapon_dmg * 0.6 if avg_weapon_dmg > 0 else 0.5
         # Only add if meaningful OR if no current options
@@ -648,6 +684,9 @@ def _doBreakFree(actor, map_obj, turnChoice):
 def doAction(actor, map_obj, turnChoice):
     safe_log('\tAction: ' + turnChoice.name, map_obj)
 
+    if turnChoice.type == 'special':
+        return special.resolve(actor, map_obj, turnChoice.name, turnChoice.castCoord)
+
     if turnChoice.type == 'dash':
         map_obj.dashActor(actor, turnChoice.moveCoord)
         return
@@ -715,7 +754,9 @@ def takeHealing(actor, people, dmg, map_obj):
             people.health = 0
             people.status = []
             people.deathSaves = {'pass': [], 'fail': []}
-    people.health += dmg
+    if dmg > 0:
+        getattr(people, 'wounds', {}).clear()
+    people.health = min(people.maxHealth, people.health + dmg)
 
 
 def castSpellTurn(actor, turnChoice, map_obj):
@@ -735,25 +776,24 @@ def castSpellTurn(actor, turnChoice, map_obj):
     if is_concentration:
         end_concentration(actor, map_obj)
 
+    effect = spell.get('effect', '')
+    if turnChoice.type == 'cc':
+        peopleTargeted = [t for t in peopleTargeted if not rules.immune(t, effect)]
     peopleWhoPassedSave = []
     save = spell['save'].split()
     if spell['attack'] == '' and save:
-        peopleHit = [x for x in peopleTargeted if rollSave(x, save[0], actor.spellDC, map_obj)]
+        peopleHit = [x for x in peopleTargeted if rollSave(x, save[0], actor.spellDC, map_obj, magical=True)]
         peopleWhoPassedSave = [x for x in peopleTargeted if x not in peopleHit]
     else:
         hitRoll = rollDice(1, 20, map_obj)[0] + int(actor.spellAttackMod)
         peopleHit = [x for x in peopleTargeted if hitRoll >= x.ac]
 
-    dice = spell['dice']
-    dmg = 0
-    if dice[0] != '':
-        for di in dice:
-            diceCount = int(re.findall(r'\d+', di)[0])
-            diceDmg = int(re.findall(r'\d+', di)[1])
-            dmg += sum(rollDice(diceCount, diceDmg, map_obj))
+    parts = rules.spell_parts(spell, map_obj)
+    for person in peopleTargeted:
+        if parts and (person in peopleHit or person in peopleWhoPassedSave):
+            total = sum(rules.adjusted(person, parts, half=person not in peopleHit).values())
+            takeDmg(actor, person, total, map_obj)
 
-    # Persistent (concentration + area) spells: create zone, skip immediate damage.
-    # Instantaneous AoE spells deal damage normally.
     if is_concentration and spell.get('area', '') != '':
         coords = map_obj._coord_list
         # Use area_coords (all hexes in the area) if the GUI set them;
@@ -772,24 +812,7 @@ def castSpellTurn(actor, turnChoice, map_obj):
             f'({ps.rounds_remaining} rounds).',
             map_obj,
         )
-        # Apply immediate entrance damage to anyone currently in the zone.
-        if dmg > 0:
-            for person in peopleTargeted:
-                failed = person in peopleHit
-                takeDmg(actor, person, dmg if failed else dmg // 2, map_obj)
         return
-
-    if spell['area'] != '' and dmg > 0:
-        for person in peopleTargeted:
-            if person in peopleHit:
-                takeDmg(actor, person, dmg, map_obj)
-            else:
-                takeDmg(actor, person, round(dmg / 2, 0), map_obj)
-    elif dmg > 0:
-        for person in peopleHit:
-            takeDmg(actor, person, dmg, map_obj)
-        for person in peopleWhoPassedSave:
-            takeDmg(actor, person, int(dmg / 2), map_obj)
 
     if turnChoice.type == 'cc':
         for person in peopleHit:
@@ -797,22 +820,14 @@ def castSpellTurn(actor, turnChoice, map_obj):
 
 
 def monster_weapon_average(weapon):
-    return weapon.dmgMod + sum(
-        count * (sides + 1) / 2
-        for count, sides in zip(weapon.diceCount, weapon.diceType)
-    )
+    return sum(v for v, _ in rules.weapon_parts(weapon, None, average=True))
 
 
 def monster_weapon_damage(weapon, map_obj, critical=False):
-    """Roll each damage component, applying the flat modifier once per hit."""
-    return int(weapon.dmgMod) + sum(
-        sum(rollDice(int(count), int(sides), map_obj))
-        for _ in range(2 if critical else 1)
-        for count, sides in zip(weapon.diceCount, weapon.diceType)
-    )
+    return sum(v for v, _ in rules.weapon_parts(weapon, map_obj, critical, roller=rollDice))
 
 
-def weaponAttack(actor, targets, weap, map_obj):
+def weaponAttack(actor, targets, weap, map_obj, *, count=None):
     """Execute weapon attacks against a list of targets.
 
     Each attack i uses targets[i % len(targets)] so you can pass one target
@@ -822,13 +837,16 @@ def weaponAttack(actor, targets, weap, map_obj):
         return
 
     if not actor.is_player:
-        numAttack = int(actor.multiAttack[weap.name]) if weap.name in actor.multiAttack else 1
+        attacks = rules.sequence(actor, weap) if count is None else [weap] * count
+        if not rules.available(actor, weap.name):
+            return
         prof = 0
     else:
-        numAttack = actor.twoAttacks + 1
+        attacks = [weap] * (actor.twoAttacks + 1)
         prof = actor.proficiency
 
-    for i in range(numAttack):
+    spent = False
+    for i, weap in enumerate(attacks):
         target = targets[i % len(targets)]
         if not getattr(target, 'alive', 1):
             continue
@@ -842,7 +860,15 @@ def weaponAttack(actor, targets, weap, map_obj):
             )
             continue
 
-        roll = rollDice(1, 20, map_obj)[0] + int(weap.attackMod) + int(prof)
+        if not spent:
+            rules.spend(actor, attacks[0].name)
+            spent = True
+        effects = getattr(actor, 'timedEffects', {})
+        disadvantage = bool({'Poisoned', 'Blinded', 'Frightened', 'Sap'} & effects.keys())
+        effects.pop('Sap', None)
+        getattr(actor, 'active_conditions', set()).discard('Sap')
+        rolls = rollDice(2 if disadvantage else 1, 20, map_obj)
+        roll = min(rolls) + int(weap.attackMod) + int(prof)
         safe_log(
             '\tRolling to Hit against ' + target.name + '\n\t\tRoll: '
             + str(roll - int(weap.attackMod) - int(prof)) + ' + ' + str(int(weap.attackMod) + int(prof)),
@@ -858,17 +884,24 @@ def weaponAttack(actor, targets, weap, map_obj):
         safe_log('\t\t' + str(roll) + ' hits against ' + str(target.ac), map_obj)
 
         if not actor.is_player:
-            dmg = monster_weapon_damage(weap, map_obj, is_crit)
+            special.weapon_hit(actor, target, weap, map_obj, is_crit)
         else:
-            dmg = rollDice(int(weap.diceCount), int(re.findall(r'\d+', weap.diceType)[0]), map_obj)[0] + int(weap.dmgMod)
-            if is_crit:
-                dmg += rollDice(int(weap.diceCount), int(re.findall(r'\d+', weap.diceType)[0]), map_obj)[0]
-            dmg += actor.classMeleeDmg([hit_val], dmg)
-
-        takeDmg(actor, target, dmg, map_obj)
+            sides = int(re.findall(r'\d+', weap.diceType)[0])
+            dmg = sum(rollDice(int(weap.diceCount) * hit_val, sides, map_obj)) + int(weap.dmgMod)
+            dmg += actor.classMeleeDmg([hit_val], 0)
+            takeDmg(actor, target, dmg, map_obj, weapon_type(weap), weapon=weap)
 
 
-def takeDmg(actor, target, dmg, map_obj):
+def weapon_type(weap):
+    types = getattr(weap, 'damageTypes', ())
+    return types[0] if types else ''
+
+
+def takeDmg(actor, target, dmg, map_obj, damage_type='', *, weapon=None):
+    if damage_type:
+        dmg = rules.adjusted(target, [(dmg, damage_type)], weapon=weapon)[damage_type]
+    if dmg <= 0:
+        return
     dprint(actor.name, 'is doing', dmg, 'to', target.name)
     safe_log('\t' + actor.name + ' is doing ' + str(dmg) + ' to ' + target.name, map_obj)
 
@@ -902,6 +935,8 @@ def takeDmg(actor, target, dmg, map_obj):
 
 
 def takeReaction(actor, map_obj, target):
+    if rules.incapacitated(actor) or 'Slowed' in getattr(actor, 'timedEffects', {}):
+        return
     myIndex = [
         map_obj._coord_idx[i]
         for i in map_obj.arrayCenters.keys()
@@ -915,13 +950,15 @@ def takeReaction(actor, map_obj, target):
     minDist = map_obj.distanceCalc(myIndex, targetIndex)
 
     maxDmg = 0
-    attackWith = actor.weaponList[0]
+    attackWith = None
     attackTimes = 1
     prof = 0
 
     for weap in actor.weaponList:
+        if not rules.available(actor, weap.name):
+            continue
         avgDmg = 0
-        if int(minDist) > int(weap.range) / 5:
+        if weap.name in getattr(actor, 'limits', {}) or int(minDist) > int(weap.range) / 5:
             continue
         if not actor.is_player:
             avgDmg = attackTimes * monster_weapon_average(weap)
@@ -952,14 +989,13 @@ def takeReaction(actor, map_obj, target):
     safe_log('\t' + actor.name + ' is taking a reaction against ' + target.name, map_obj)
     for hit in hits:
         if not actor.is_player:
-            dmg += monster_weapon_damage(attackWith, map_obj, hit == 2)
+            special.weapon_hit(actor, target, attackWith, map_obj, hit == 2, own_turn=False)
         else:
-            dmg += rollDice(int(attackWith.diceCount), int(re.findall(r'\d+', attackWith.diceType)[0]), map_obj)[0] + int(attackWith.dmgMod)
-            if hit == 2:
-                dmg += rollDice(int(attackWith.diceCount), int(re.findall(r'\d+', attackWith.diceType)[0]), map_obj)[0]
+            sides = int(re.findall(r'\d+', attackWith.diceType)[0])
+            dmg += sum(rollDice(int(attackWith.diceCount) * hit, sides, map_obj)) + int(attackWith.dmgMod)
 
     if actor.is_player:
-        dmg += actor.classMeleeDmg(hits, dmg)
+        dmg += actor.classMeleeDmg(hits, 0)
 
-    takeDmg(actor, target, dmg, map_obj)
+        takeDmg(actor, target, dmg, map_obj, weapon_type(attackWith), weapon=attackWith)
     actor.reaction = 0

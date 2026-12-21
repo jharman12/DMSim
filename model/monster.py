@@ -15,8 +15,10 @@ else:
 sys.path.insert(1, str(_root))
 
 from engine.dice import down_round, weibull, cone
-from engine.combat import takeDmg, rollDice, _parse_range_ft, monster_weapon_average, monster_weapon_damage
+from engine.combat import _parse_range_ft, monster_weapon_average
+from engine.dice import rollDice
 from engine.utils import dprint
+from engine import rules
 from model.weapon import WeaponNew
 from model.actor import Actor
 
@@ -43,7 +45,7 @@ class Monster(Actor):
             if isinstance(spells[spell], list):
                 # Already in [count, dict] format from JSON
                 self.spells[spell] = spells[spell]
-                self.initSpells[spell] = spells[spell]
+                self.initSpells[spell] = deepcopy(spells[spell])
             else:
                 # Simple count format, need to add spell details
                 self.spells[spell] = [spells[spell], deepcopy(spellbook[spell])]
@@ -181,72 +183,31 @@ class Monster(Actor):
 
         '''
         dprint("Called ", self.name, " defineSpellSlots")
-        self.spells = self.initSpells
+        self.spells = deepcopy(self.initSpells)
+        rules.reset_resources(self)
         self.legActions = self.maxLegActions
         self.alive = 1
         #self.initialTotalSlots = sum(self.spellSlots.values())
     
-    def takeLegAction(self, m):
-        ''' double checked
-        Turn decider function for legendary action
-        '''
-        dprint("In legendary actions")
-        map = m
-        if self in map.enemy:
-            enemyList = [ list(map.arrayCenters).index(i) for i in map.arrayCenters.keys() if map.arrayCenters[i] != '' and map.arrayCenters[i] not in map.enemy]
-        
-        if self in map.party:
-            enemyList = [ list(map.arrayCenters).index(i) for i in map.arrayCenters.keys() if map.arrayCenters[i] != '' and map.arrayCenters[i] not in map.party]
-        
-        myIndex = [list(map.arrayCenters).index(i) for i in map.arrayCenters.keys() if map.arrayCenters[i] == self][0]
-        #dprint(list(map.arrayCenters)[myIndex])
-        closest = 999
-        distance = []
-        for index in enemyList:
-            dist = map.distanceCalc(myIndex, index)
-            distance.append(dist)
-            if dist <= closest:
-                closest = dist
-                toAttack = map.arrayCenters[list(map.arrayCenters)[index]]
-
-        minDist = min(distance)
-        target = map.arrayCenters[list(map.arrayCenters)[enemyList[distance.index(minDist)]]]
-        
-        maxDmg = 0
-        attackTimes = 1
-        for weap in self.legActionWeapon:
-            avgDmg = 0
-            ##dprint(int((int(weap.range) + int(self.speed))/5), minDist)
-            if int(minDist) > int((int(weap.range) )/5):
-               
-                ##dprint('not within range')
-                continue
-           
-            
-            
-            avgDmg = attackTimes * monster_weapon_average(weap)
-            if maxDmg < avgDmg:
-                maxDmg = avgDmg
-                attackWith = weap
-        if maxDmg == 0:
+    def takeLegAction(self, grid):
+        from engine.special import weapon_hit
+        from engine.size_utils import actor_to_actor_distance
+        opponents = grid.party if self in grid.enemy else grid.enemy
+        distances = [(actor_to_actor_distance(self, t, grid), t) for t in opponents if t.alive]
+        if not distances or self.legActions < 1:
             return
-        rollToHit = [x + int(attackWith.attackMod) for x in rollDice(attackTimes, 20)]
-        ##dprint(rollToHit)
-        ##dprint(target.name, target.ac)
-        hits = sum([1 for x in rollToHit if x >= int(target.ac)])
-        ##dprint(hits)
-        dmg = sum(monster_weapon_damage(attackWith, map) for _ in range(hits))
-        ##dprint(dmg)
-        ##dprint(target.health)
-        #target.health -= dmg
-        
-        takeDmg(self, target, dmg, map)
+        distance, target = min(distances, key=lambda pair: pair[0])
+        options = [w for w in self.legActionWeapon if w.range >= distance * 5
+                   and rules.available(self, w.name)]
+        if not options:
+            return
+        weapon = max(options, key=monster_weapon_average)
+        rules.spend(self, weapon.name)
+        roll = rollDice(1, 20, grid)[0]
+        if roll + weapon.attackMod >= target.ac:
+            weapon_hit(self, target, weapon, grid, roll == 20, own_turn=False)
         self.legActions -= 1
-        dprint(self.legActions, " = num leg actions")
-        ##dprint(self.name,'is doing a weapon attack and is doing', dmg, 'to', target.name, 'and they are now at', target.health)
 
-        
-        
 
 class MonsterDump:
     def __init__(self, obj, path):
@@ -306,13 +267,29 @@ def catalog_records(data):
 
 
 def _weapon(record):
-    fields = {key: record[key] for key in WeaponNew.__dataclass_fields__}
+    fields = {key: record[key] for key in WeaponNew.__dataclass_fields__ if key in record}
     # Some legacy editors stored a single die as a number.
     for key in ("diceCount", "diceType"):
         if isinstance(fields[key], int):
             fields[key] = [fields[key]]
     if not fields["diceType"] or len(fields["diceCount"]) != len(fields["diceType"]):
         raise ValueError("Check weapon damage dice")
+    types = fields.get('damageTypes')
+    if types and (len(types) != len(fields['diceType']) or not set(types) <= {*rules.DAMAGE_TYPES, ''}):
+        raise ValueError("Check weapon damage types")
+    if fields.get('onHit'):
+        rider = fields['onHit']
+        rules.validate_damage(rider.get('damage', []))
+        rules.validate_damage(rider.get('heal', []), healing=True)
+        if 'save' in rider and (rider['save'] not in rules.ABILITIES or rider['dc'] <= 0):
+            raise ValueError('Invalid on-hit saving throw')
+        if 'wound' in rider and not rules.DICE.fullmatch(rider['bleed']):
+            raise ValueError('Invalid wound damage')
+        for key in ('delayed', 'splash'):
+            if key in rider:
+                rules.validate_damage(rider[key]['damage'])
+                if rider[key]['radius'] <= 0:
+                    raise ValueError('Invalid burst radius')
     return WeaponNew(**fields)
 
 
@@ -324,7 +301,7 @@ def monster_from_record(name, record, spellbook=None):
     missing = [k for k in ("ac", "speed", "modDict", "size") if k not in data]
     if "hp" not in data and "health" not in data:
         missing.append("hp")
-    if "weaponList" not in data and not data.get("spells"):
+    if "weaponList" not in data and not data.get("spells") and not data.get('specialActions'):
         missing.append("weapons")
     if missing:
         raise ValueError("Missing " + ", ".join(missing))
@@ -338,7 +315,7 @@ def monster_from_record(name, record, spellbook=None):
     # The editor stores weapon names, older imports embed weapon records.
     by_name = {w.name: w for w in weapons}
     legendary = [deepcopy(by_name[w]) if isinstance(w, str) else _weapon(w) for w in actions]
-    return Monster(
+    actor = Monster(
         name=name, ac=data["ac"], health=hp, speed=data["speed"],
         modDict=data["modDict"], weaponList=weapons, size=data["size"],
         spells=data.get("spells", {}), multiAttack=data.get("multiAttack", {}),
@@ -346,6 +323,8 @@ def monster_from_record(name, record, spellbook=None):
         legAction=[count, legendary], Image=data.get("image", data.get("Image")),
         spellbook=spellbook,
     )
+    rules.configure(actor, data)
+    return actor
 
 
 RECORD_ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError)

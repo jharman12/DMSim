@@ -10,3 +10,8 @@ class WeaponNew:
     diceType: list
     diceCount: list
     dmgMod: int
+    damageTypes: tuple = ()
+    material: str = ''
+    onHit: dict | None = None
+    recharge: int | None = None
+    uses: int | None = None

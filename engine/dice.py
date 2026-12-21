@@ -56,7 +56,7 @@ def rollDice(n, diceType, map_obj=None, context="", actor_name=None):
     return rolls
 
 
-def rollSave(actor, abilityType, dc, map_obj=None):
+def rollSave(actor, abilityType, dc, map_obj=None, *, magical=False, legendary=True):
     """
     Roll a saving throw. Returns True if failed (roll < dc), False if passed.
     Passes actor.name to the provider so it can decide per-save whether to
@@ -71,12 +71,22 @@ def rollSave(actor, abilityType, dc, map_obj=None):
         roll = result[0] if result else r.randint(1, 20)
     else:
         roll = r.randint(1, 20)
+    if magical and getattr(actor, 'magicResistance', False):
+        roll = max(roll, rollDice(1, 20, map_obj, 'Magic Resistance', actor.name)[0])
     mod = down_round((actor.modDict[abilityType] - 10) / 2)
+    if abilityType in getattr(actor, 'saveProficiencies', ()):
+        mod += getattr(actor, 'proficiency', 0)
+    mod = getattr(actor, 'saveBonuses', {}).get(abilityType, mod)
     safe_log(
         f"\t{actor.name} {abilityType} save: \n\t\t{roll} + {mod} = {roll + mod}",
         map_obj,
     )
-    return (roll + mod) < dc
+    failed = roll + mod < dc
+    if failed and legendary and getattr(actor, 'legRes', 0) > 0:
+        actor.legRes -= 1
+        safe_log(f'{actor.name} uses Legendary Resistance', map_obj)
+        return False
+    return failed
 
 
 def rollDeathSave(actor, map_obj=None):

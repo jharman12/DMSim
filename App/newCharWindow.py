@@ -202,6 +202,9 @@ class CharacterEditor(QWidget):
         self.addWeapon()
         w = self.weapon_widgets[-1]
 
+        from engine.rules import player_damage_type
+        w["material"].setCurrentText(data.get("material") or "Standard")
+        w["damage_type"].setCurrentText(player_damage_type(data) or "Untyped")
         w["name"].setText(data["name"])
         w["type"].setCurrentText(data["type"])
         w["range"].setValue(data["range"])
@@ -694,14 +697,19 @@ class CharacterEditor(QWidget):
         dmg_mod = QSpinBox()
         dmg_mod.setRange(-10, 20)
         dmg_mod.setPrefix("Dmg ")
+        from engine.rules import DAMAGE_TYPES
+        material = QComboBox()
+        material.addItems(["Standard", "Magical", "Silvered", "Adamantine"])
+        damage_type = QComboBox()
+        damage_type.addItems(["Untyped", *DAMAGE_TYPES])
 
         del_btn = QPushButton("Delete")
         del_btn.clicked.connect(lambda: self.delete_weapon(row))
 
         for w, label in zip(
-                [name, atk_type, rng, atk_mod, dice_count, dice_type, dmg_mod, del_btn],
+                [name, atk_type, rng, atk_mod, dice_count, dice_type, dmg_mod, damage_type, material, del_btn],
                 ["Weapon name", "Attack type", "Range in feet", "Attack modifier",
-                 "Damage dice count", "Damage die", "Damage modifier", "Delete weapon"]):
+                 "Damage dice count", "Damage die", "Damage modifier", "Damage type", "Weapon material or enchantment", "Delete weapon"]):
             w.setAccessibleName(label)
             w.setToolTip(label)
             row.addWidget(w)
@@ -716,6 +724,8 @@ class CharacterEditor(QWidget):
             "dice_count": dice_count,
             "dice_type": dice_type,
             "damage_mod": dmg_mod,
+            "damage_type": damage_type,
+            "material": material,
             "delete_btn": del_btn,
             "layout": row
         })
@@ -790,7 +800,9 @@ class CharacterEditor(QWidget):
                 "attack_mod": w["attack_mod"].value(),
                 "dice_count": w["dice_count"].value(),
                 "dice_type": w["dice_type"].currentText(),
-                "damage_mod": w["damage_mod"].value()
+                "damage_mod": w["damage_mod"].value(),
+                "material": w["material"].currentText(),
+                "damageType": w["damage_type"].currentText().replace("Untyped", "")
             })
         return data
     

@@ -1522,6 +1522,11 @@ class CustomGraphicsView(QGraphicsView):
         event.accept()
 
     def _select_target_at(self, point):
+        if self.spellAreaType == 'special':
+            self.handleSpellAreaCheck(self.mapToScene(point))
+            if self.affected:
+                self.affectedSaved.emit(self.affected)
+            return
         if self.spellAreaType == 'single':
             # Resolve clicks independently of hover events. A repeated click
             # may arrive without mouse movement between attacks.
@@ -1718,6 +1723,15 @@ class CustomGraphicsView(QGraphicsView):
             self._position_dist_toolbar()
 
     def handleSpellAreaCheck(self, mouse_pos):
+        if self.spellAreaType == 'special':
+            from engine.special import area
+            if self.affected:
+                self.setHexColors(self.defaultFill, self.affected)
+            grid = self.encounter.map
+            aim = self.getHexFromPoint(mouse_pos)
+            self.special_aim = grid._coord_list[aim] if aim is not None else None
+            self.affected = area(self.curActor, grid, self.special_spec, aim)
+            self.setHexColors(self.coneFill, self.affected)
         # need to pass hex distance and spell range through here
         # create self.spellrange and self.spellhexdistance?
         # cone and line assume its coming from char
@@ -3323,6 +3337,18 @@ class TurnActionPanel(QWidget):
                 self.spell_slot_layout.addLayout(row)
 
         else:
+            from engine.rules import available
+            for name, (recharge, uses) in getattr(actor, 'limits', {}).items():
+                details = []
+                if uses is not None:
+                    details.append(f'{actor.remainingUses[name]}/{uses} uses')
+                if recharge:
+                    status = 'ready' if available(actor, name) else 'waiting'
+                    details.append(f'{status} · recharge {recharge}+' if recharge < 6 else f'{status} · recharge 6')
+                label = QLabel(f"{name} · {', '.join(details)}")
+                label.setWordWrap(True)
+                self.spell_slot_layout.addWidget(label)
+
             # --- Monster: show each spell with checkboxes for remaining uses ---
             spells = getattr(actor, 'spells', {})
             for spell_name, entry in spells.items():
@@ -3443,6 +3469,10 @@ class TurnActionPanel(QWidget):
         for weap in actor.weaponList:
             if weap.name in actions:    
                 self.action_dropdown.addItemToGroup(weap.name, data=weap.name)
+                sequence = getattr(actor, 'attackSequences', {}).get(weap.name)
+                if sequence:
+                    self.action_dropdown.model.item(self.action_dropdown.count() - 1).setToolTip(
+                        ' → '.join(sequence))
                 actions.remove(weap.name)
 
         self.action_dropdown.addHeader('Spells')
@@ -3467,6 +3497,19 @@ class TurnActionPanel(QWidget):
                     if spell_name in actions:
                         self.action_dropdown.addItemToGroup(spell_name, data=_spell_dict(spells[spell_name]))
                         actions.remove(spell_name)
+        specials = [x.name for x in action_choices if x.type == 'special']
+        if specials:
+            self.action_dropdown.addHeader('Special attacks')
+            for name in specials:
+                self.action_dropdown.addItemToGroup(name, data=name)
+                spec = actor.specialActions[name]
+                parts = [f"{dice} {kind}" for dice, kind in spec.get("damage", [])]
+                if spec.get("condition"):
+                    parts.append(spec["condition"])
+                detail = f"{spec['shape'].title()} · DC {spec['dc']} {spec['save']}"
+                self.action_dropdown.model.item(self.action_dropdown.count() - 1).setToolTip(
+                    detail + " · " + " + ".join(parts))
+                actions.remove(name)
         self.action_dropdown.addHeader('Other')
         for item in actions:
             self.action_dropdown.addItemToGroup(item, data=item)
@@ -4778,6 +4821,7 @@ class MapWidget(QMainWindow):
         # Rebuilding the drop-down emits actionChanged, which normally clears
         # in-progress selections. Preserve any targets picked before the save.
         targets = self.turnChoice.targets
+        aim = getattr(self.turnChoice, "castCoord", None)
         panel.update_turn_panel(self.actor, self.turnChoices, self.turnChoice)
         panel.buildSpellSlots(self.actor)
         for combo, key in ((panel.action_dropdown, 'action_name'),
@@ -4785,6 +4829,7 @@ class MapWidget(QMainWindow):
             if state.get(key):
                 combo.setCurrentText(state[key])
         self.turnChoice.targets = targets
+        self.turnChoice.castCoord = aim
         panel.targets_label.setText(state.get('target_label', ', '.join(map(str, targets))))
         self._bonus_choice = state.get('bonus_choice')
         self._action_used = not getattr(self.actor, 'hasAction', True)
@@ -4950,6 +4995,12 @@ class MapWidget(QMainWindow):
             self._set_target_mode(False)
             return
 
+        if self.map_view.spellAreaType == 'special':
+            from engine.special import targets_for
+            grid = self.myEncounter.map
+            self.turnChoice.castCoord = self.map_view.special_aim
+            selected = targets_for(self.actor, grid, self.map_view.special_spec, self.turnChoice.castCoord)
+            targetsHit = [coords[get_actor_anchor_index(t, grid)] for t in selected]
         targetNames = [arrayCenters[coord].name for coord in targetsHit]
         targetString = ', '.join(targetNames) if targetNames else '(no actors hit — miss)'
 
@@ -5018,12 +5069,15 @@ class MapWidget(QMainWindow):
         if (self.actor is not None and getattr(self.actor, 'is_player', False)
                 and any(w.name == action for w in self.actor.weaponList)):
             self._num_attacks = 1 + getattr(self.actor, 'twoAttacks', 0)
+        elif self.actor and action in getattr(self.actor, 'attackSequences', {}):
+            self._num_attacks = len(self.actor.attackSequences[action])
         else:
             self._num_attacks = 1
 
         # Clear any previously accumulated targets when the action changes
         if self.turnChoice is not None:
             self.turnChoice.targets = []
+            self.turnChoice.castCoord = None
         self.turn_action_panel.targets_label.setText("")
 
         # Configure target params for the new action and auto-activate targeting
@@ -5128,6 +5182,11 @@ class MapWidget(QMainWindow):
         self.map_view.spell_index = []
 
         spell_data = None
+        if action in getattr(actor, 'specialActions', {}):
+            self.map_view.spellAreaType = 'special'
+            self.map_view.special_spec = actor.specialActions[action]
+            self.map_view.special_aim = None
+            return
         if action in actor.spells:
             raw = actor.spells[action]
             # Monsters store spells as [count, dict]; players store dict directly
@@ -5160,6 +5219,9 @@ class MapWidget(QMainWindow):
                 self.map_view.calcSpellLimit(self.map_view.spellRange)
         elif action in weapons:
             weapon = actor.weaponList[weapons.index(action)]
+            sequence = getattr(actor, "attackSequences", {}).get(action)
+            if sequence:
+                weapon = min((w for w in actor.weaponList if w.name in sequence), key=lambda w: w.range)
             self.map_view.spellAreaType = 'single'
             self.map_view.spellRange = weapon.range / 5
             self.map_view.spellDistance = 0
@@ -5243,6 +5305,12 @@ class MapWidget(QMainWindow):
             currAction = self.turn_action_panel.action_dropdown.currentText()
             self.turnChoice.type = [x.type for x in self.turnChoices if x.name == currAction][0]
             self.turnChoice.name = currAction
+            if self.turnChoice.type == 'special':
+                from engine.special import targets_for
+                if not targets_for(self.actor, self.myEncounter.map,
+                                   self.actor.specialActions[currAction], self.turnChoice.castCoord):
+                    self._map_status.showMessage("Select a valid target for this special attack.", 3000)
+                    return
 
             # Keep the one-click shortcut for assigning every attack to one target.
             if (self.turnChoice.type == 'Wdmg'

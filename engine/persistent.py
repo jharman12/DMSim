@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from engine.utils import safe_log
+from engine import rules
 from engine.dice import rollDice, rollSave
 
 if TYPE_CHECKING:
@@ -115,27 +116,19 @@ def apply_zone_to_actor(ps: PersistentSpell, actor, map_obj) -> bool:
         return False
 
     actor_coords = [c for c, v in map_obj.arrayCenters.items() if v == actor]
-    if not actor_coords or actor_coords[0] not in ps.affected_coords:
+    if not any(c in ps.affected_coords for c in actor_coords):
         return False
 
     safe_log(f'\t{actor.name} starts their turn in {ps.spell_name}!', map_obj)
 
-    if ps.has_damage:
-        dmg = 0
-        for di in ps.dice:
-            if not di or 'd' not in di:
-                continue
-            parts = re.findall(r'\d+', di)
-            if len(parts) >= 2:
-                dmg += sum(rollDice(int(parts[0]), int(parts[1]), map_obj))
+    if not ps.has_damage and rules.immune(actor, ps.effect):
+        return False
 
-        if dmg > 0:
-            from engine.combat import takeDmg  # local import to break cycle
-            if ps.save_type:
-                failed = rollSave(actor, ps.save_type, ps.dc, map_obj)
-                takeDmg(ps.caster, actor, dmg if failed else dmg // 2, map_obj)
-            else:
-                takeDmg(ps.caster, actor, dmg, map_obj)
+    if ps.has_damage:
+        from engine.combat import takeDmg
+        parts = rules.spell_parts(ps.spell, map_obj)
+        half = bool(ps.save_type) and not rollSave(actor, ps.save_type, ps.dc, map_obj, magical=True)
+        takeDmg(ps.caster, actor, sum(rules.adjusted(actor, parts, half).values()), map_obj)
 
     elif ps.effect and ps.save_type:
         # CC-only spell — Restrained gets its own flag (actor can still act but can't move).
@@ -144,13 +137,13 @@ def apply_zone_to_actor(ps: PersistentSpell, actor, map_obj) -> bool:
             # Always re-roll — a success this turn frees the actor even if restrained before.
             actor.restrained = []
             _remove_condition(actor, 'Restrained')
-            failed = rollSave(actor, ps.save_type, ps.dc, map_obj)
+            failed = rollSave(actor, ps.save_type, ps.dc, map_obj, magical=True)
             if failed:
                 actor.restrained = [ps.save_type, ps.dc]
                 _add_condition(actor, 'Restrained')
                 safe_log(f'\t{actor.name} is Restrained by {ps.spell_name}!', map_obj)
         else:
-            failed = rollSave(actor, ps.save_type, ps.dc, map_obj)
+            failed = rollSave(actor, ps.save_type, ps.dc, map_obj, magical=True)
             if failed:
                 # Mark cc as zone-applied this turn (4th element = True) so calcTurn
                 # skips the redundant second save and just loses the actor's turn.

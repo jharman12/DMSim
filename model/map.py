@@ -66,7 +66,8 @@ class Map:
         moverIndex = self._coord_idx[moverCoord]
         coordIndex = self._coord_idx[coord]
         if budget_hexes is None:
-            budget_hexes = int(mover.speed / 5)
+            from engine.rules import movement
+            budget_hexes = int(movement(mover) / 5)
         distance = self.distanceCalc(moverIndex, coordIndex)
         if distance > budget_hexes:
             return False
@@ -135,7 +136,8 @@ class Map:
         if target_idx is None:
             return
 
-        speed_hexes = int(mover.speed / 5) * 2  # dash = double movement
+        from engine.rules import movement
+        speed_hexes = int(movement(mover) / 5) * 2  # dash = double movement
         dest_idx = _bfs_path_dest(start_idx, target_idx, speed_hexes, self)
         if dest_idx is None or dest_idx == start_idx:
             return
