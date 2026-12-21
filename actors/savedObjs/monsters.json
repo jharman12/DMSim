@@ -187,8 +187,10 @@
     "spellAttackMod": 0,
     "legRes": 3,
     "legActions": [
-      0,
-      []
+      3,
+      [
+        "Tail"
+      ]
     ],
     "image": "/App/Monsters/Adult_Silver_Dragon.png",
     "size": 25,
@@ -235,7 +237,26 @@
         "radius": 60,
         "recharge": 5,
         "condition": "Paralyzed",
-        "shared": "Cold Breath"
+        "shared": "Cold Breath",
+        "repeatSave": true
+      },
+      {
+        "name": "Wing Attack",
+        "dc": 21,
+        "save": "Dexterity",
+        "damage": [
+          [
+            "2d6+8",
+            "Bludgeoning"
+          ]
+        ],
+        "enemiesOnly": true,
+        "radius": 10,
+        "condition": "Prone",
+        "cost": 2,
+        "once": false,
+        "shape": "emanation",
+        "timing": "legendary"
       }
     ]
   },
@@ -392,8 +413,10 @@
     "multiAttack": {},
     "legRes": 3,
     "legActions": [
-      0,
-      []
+      3,
+      [
+        "Tail"
+      ]
     ],
     "image": "/App/Monsters/Ancient_Silver_Dragon.png",
     "size": 200,
@@ -440,7 +463,26 @@
         "radius": 90,
         "recharge": 5,
         "condition": "Paralyzed",
-        "shared": "Cold Breath"
+        "shared": "Cold Breath",
+        "repeatSave": true
+      },
+      {
+        "name": "Wing Attack",
+        "dc": 25,
+        "save": "Dexterity",
+        "damage": [
+          [
+            "2d6+10",
+            "Bludgeoning"
+          ]
+        ],
+        "enemiesOnly": true,
+        "radius": 15,
+        "condition": "Prone",
+        "cost": 2,
+        "once": false,
+        "shape": "emanation",
+        "timing": "legendary"
       }
     ]
   },
@@ -1572,7 +1614,15 @@
         "Scimitar",
         "Dagger"
       ]
-    }
+    },
+    "reactions": [
+      {
+        "name": "Parry",
+        "kind": "parry",
+        "ac": 2,
+        "melee": true
+      }
+    ]
   },
   "Bat": {
     "name": "Bat",
@@ -2500,7 +2550,13 @@
         "dmgMod": 2,
         "damageTypes": [
           "Bludgeoning"
-        ]
+        ],
+        "onHit": {
+          "escape": 14,
+          "grapple": 5,
+          "capacity": 1,
+          "condition": "Restrained"
+        }
       }
     ],
     "turnFactors": {
@@ -2600,7 +2656,13 @@
         "dmgMod": 2,
         "damageTypes": [
           "Piercing"
-        ]
+        ],
+        "onHit": {
+          "escape": 12,
+          "grapple": 5,
+          "capacity": 1,
+          "condition": "Restrained"
+        }
       }
     ],
     "turnFactors": {
@@ -2963,7 +3025,10 @@
     ],
     "image": "/App/Monsters/Dire_Wolf.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Pack Tactics"
+    ]
   },
   "Djinni": {
     "name": "Djinni",
@@ -4479,7 +4544,10 @@
     ],
     "image": "/App/Monsters/Flying_Snake.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Flyby"
+    ]
   },
   "Frightened": {
     "name": "Frightened",
@@ -4958,7 +5026,16 @@
         "dmgMod": 2,
         "damageTypes": [
           "Slashing"
-        ]
+        ],
+        "onHit": {
+          "save": "Constitution",
+          "dc": 10,
+          "condition": "Paralyzed",
+          "repeatSave": true,
+          "exclude": [
+            "undead"
+          ]
+        }
       }
     ],
     "turnFactors": {
@@ -5322,7 +5399,13 @@
         "dmgMod": 4,
         "damageTypes": [
           "Bludgeoning"
-        ]
+        ],
+        "onHit": {
+          "escape": 16,
+          "grapple": 5,
+          "capacity": 1,
+          "condition": "Restrained"
+        }
       }
     ],
     "turnFactors": {
@@ -5372,7 +5455,13 @@
         "dmgMod": 1,
         "damageTypes": [
           "Bludgeoning"
-        ]
+        ],
+        "onHit": {
+          "escape": 11,
+          "grapple": 5,
+          "capacity": 2,
+          "condition": "Grappled"
+        }
       }
     ],
     "turnFactors": {
@@ -5422,7 +5511,13 @@
         "dmgMod": 5,
         "damageTypes": [
           "Piercing"
-        ]
+        ],
+        "onHit": {
+          "escape": 16,
+          "grapple": 5,
+          "capacity": 1,
+          "condition": "Restrained"
+        }
       },
       {
         "name": "Tail",
@@ -5438,7 +5533,12 @@
         "dmgMod": 5,
         "damageTypes": [
           "Bludgeoning"
-        ]
+        ],
+        "onHit": {
+          "save": "Strength",
+          "dc": 16,
+          "condition": "Prone"
+        }
       }
     ],
     "multiAttack": {},
@@ -5951,7 +6051,10 @@
     ],
     "image": "/App/Monsters/Giant_Owl.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Flyby"
+    ]
   },
   "Giant Poisonous Snake": {
     "name": "Giant Poisonous Snake",
@@ -6051,7 +6154,10 @@
     ],
     "image": "/App/Monsters/Giant_Rat.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Pack Tactics"
+    ]
   },
   "Giant Scorpion": {
     "name": "Giant Scorpion",
@@ -6235,7 +6341,10 @@
     ],
     "image": "/App/Monsters/Giant_Shark.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Blood Frenzy"
+    ]
   },
   "Giant Spider": {
     "name": "Giant Spider",
@@ -6293,7 +6402,8 @@
         "dmgMod": 0,
         "onHit": {
           "condition": "Restrained",
-          "noDamage": true
+          "noDamage": true,
+          "escape": 12
         },
         "recharge": 5
       }
@@ -6439,7 +6549,10 @@
         "Beak",
         "Talons"
       ]
-    }
+    },
+    "combatTraits": [
+      "Pack Tactics"
+    ]
   },
   "Giant Wasp": {
     "name": "Giant Wasp",
@@ -6716,7 +6829,15 @@
       "Strength": 7,
       "Dexterity": 5,
       "Constitution": 6
-    }
+    },
+    "reactions": [
+      {
+        "name": "Parry",
+        "kind": "parry",
+        "ac": 3,
+        "melee": true
+      }
+    ]
   },
   "Gnoll": {
     "name": "Gnoll",
@@ -6950,7 +7071,13 @@
       0,
       []
     ],
-    "image": "/App/Monsters/Goblin.png"
+    "image": "/App/Monsters/Goblin.png",
+    "bonusActions": [
+      {
+        "name": "Nimble Escape (Disengage)",
+        "kind": "disengage"
+      }
+    ]
   },
   "Gorgon": {
     "name": "Gorgon",
@@ -8541,7 +8668,10 @@
     ],
     "image": "/App/Monsters/Hunter_Shark.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Blood Frenzy"
+    ]
   },
   "Hydra": {
     "name": "Hydra",
@@ -8641,7 +8771,10 @@
     ],
     "image": "/App/Monsters/Hyena.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Pack Tactics"
+    ]
   },
   "Ice Mephit": {
     "name": "Ice Mephit",
@@ -8954,7 +9087,10 @@
     ],
     "image": "/App/Monsters/Jackal.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Pack Tactics"
+    ]
   },
   "Killer Whale": {
     "name": "Killer Whale",
@@ -9078,7 +9214,15 @@
     "saveBonuses": {
       "Constitution": 4,
       "Wisdom": 2
-    }
+    },
+    "reactions": [
+      {
+        "name": "Parry",
+        "kind": "parry",
+        "ac": 2,
+        "melee": true
+      }
+    ]
   },
   "Kobold": {
     "name": "Kobold",
@@ -9146,7 +9290,10 @@
       0,
       []
     ],
-    "image": "/App/Monsters/Kobold.png"
+    "image": "/App/Monsters/Kobold.png",
+    "combatTraits": [
+      "Pack Tactics"
+    ]
   },
   "Kraken": {
     "name": "Kraken",
@@ -9714,7 +9861,10 @@
     ],
     "image": "/App/Monsters/Lion.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Pack Tactics"
+    ]
   },
   "Lizard": {
     "name": "Lizard",
@@ -12091,7 +12241,10 @@
     ],
     "image": "/App/Monsters/Owl.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Flyby"
+    ]
   },
   "Owlbear": {
     "name": "Owlbear",
@@ -14352,7 +14505,8 @@
         "radius": 15,
         "recharge": 5,
         "condition": "Paralyzed",
-        "shared": "Cold Breath"
+        "shared": "Cold Breath",
+        "repeatSave": true
       }
     ]
   },
@@ -14961,7 +15115,13 @@
       0,
       []
     ],
-    "image": "/App/Monsters/Spy.png"
+    "image": "/App/Monsters/Spy.png",
+    "bonusActions": [
+      {
+        "name": "Cunning Action (Disengage)",
+        "kind": "disengage"
+      }
+    ]
   },
   "Steam Mephit": {
     "name": "Steam Mephit",
@@ -16770,7 +16930,10 @@
     ],
     "image": "/App/Monsters/Vulture.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Pack Tactics"
+    ]
   },
   "Warhorse": {
     "name": "Warhorse",
@@ -17592,7 +17755,10 @@
     ],
     "image": "/App/Monsters/Wolf.png",
     "size": 25,
-    "type": "beast"
+    "type": "beast",
+    "combatTraits": [
+      "Pack Tactics"
+    ]
   },
   "Worg": {
     "name": "Worg",
@@ -18012,7 +18178,8 @@
         "radius": 30,
         "recharge": 5,
         "condition": "Paralyzed",
-        "shared": "Cold Breath"
+        "shared": "Cold Breath",
+        "repeatSave": true
       }
     ]
   },
@@ -18130,7 +18297,14 @@
           "Bludgeoning"
         ],
         "onHit": {
-          "condition": "Restrained"
+          "condition": "Restrained",
+          "escape": 13,
+          "grapple": 10,
+          "capacity": 2,
+          "excludeSizes": [
+            "Huge",
+            "Gargantuan"
+          ]
         }
       },
       {
@@ -18185,7 +18359,26 @@
         "Cleaver",
         "Crush"
       ]
-    }
+    },
+    "specialActions": [
+      {
+        "name": "Consume Life",
+        "dc": 16,
+        "save": "Constitution",
+        "damage": [
+          [
+            "2d10",
+            "Necrotic"
+          ]
+        ],
+        "enemiesOnly": true,
+        "range": 10,
+        "requiresGrapple": true,
+        "drain": "heal",
+        "timing": "bonus_action",
+        "shape": "single"
+      }
+    ]
   },
   "Anduin Wrynn": {
     "name": "Anduin Wrynn",
@@ -18296,6 +18489,13 @@
             "Healing"
           ]
         ]
+      }
+    ],
+    "reactions": [
+      {
+        "name": "Power Word: Shield",
+        "kind": "shield",
+        "hp": 25
       }
     ]
   },
@@ -18467,6 +18667,15 @@
     "conditionImmunities": [
       "Charmed",
       "Exhaustion"
+    ],
+    "legendaryOptions": [
+      {
+        "timing": "legendary",
+        "name": "Umbral Strike",
+        "kind": "charge",
+        "strike": true,
+        "speed": 0.5
+      }
     ]
   },
   "Death Knight": {
@@ -18559,6 +18768,40 @@
         "radius": 20,
         "range": 120,
         "recharge": 5
+      },
+      {
+        "name": "Fell Word",
+        "dc": 18,
+        "save": "Constitution",
+        "damage": [
+          [
+            "5d6",
+            "Necrotic"
+          ]
+        ],
+        "enemiesOnly": true,
+        "range": 120,
+        "drain": "reduce",
+        "shape": "single",
+        "timing": "legendary",
+        "once": true
+      }
+    ],
+    "reactions": [
+      {
+        "name": "Parry",
+        "kind": "parry",
+        "ac": 6,
+        "melee": true
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "name": "Lunge",
+        "kind": "charge",
+        "timing": "legendary",
+        "speed": 0.5,
+        "strike": true
       }
     ]
   },
@@ -18649,6 +18892,14 @@
         "radius": 20,
         "range": 120,
         "recharge": 5
+      }
+    ],
+    "reactions": [
+      {
+        "name": "Parry",
+        "kind": "parry",
+        "ac": 4,
+        "melee": true
       }
     ]
   },
@@ -18831,6 +19082,49 @@
         "half": true,
         "range": 120,
         "recharge": 5
+      },
+      {
+        "timing": "legendary",
+        "name": "Blood Nova",
+        "save": "Constitution",
+        "dc": 21,
+        "shape": "single",
+        "range": 120,
+        "splashRadius": 30,
+        "damage": [
+          [
+            "4d12",
+            "Necrotic"
+          ]
+        ],
+        "half": true,
+        "once": true,
+        "enemiesOnly": true
+      }
+    ],
+    "reactions": [
+      {
+        "name": "Parry",
+        "kind": "parry",
+        "ac": 6,
+        "melee": true
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "timing": "legendary",
+        "name": "Frenzied Strike",
+        "kind": "charge",
+        "strike": true,
+        "bloodied": true,
+        "attacks": 2
+      },
+      {
+        "timing": "legendary",
+        "name": "Lunge",
+        "kind": "charge",
+        "strike": true,
+        "speed": 0.5
       }
     ]
   },
@@ -18983,6 +19277,17 @@
     },
     "damageResistances": [
       "Poison"
+    ],
+    "combatTraits": [
+      "Evasion"
+    ],
+    "bonusActions": [
+      {
+        "name": "Shadowstep",
+        "kind": "teleport",
+        "range": 60,
+        "aim": true
+      }
     ]
   },
   "Festergut": {
@@ -19122,7 +19427,15 @@
           "Bludgeoning"
         ],
         "onHit": {
-          "condition": "Grappled"
+          "condition": "Grappled",
+          "escape": 14,
+          "grapple": 5,
+          "capacity": 2,
+          "excludeSizes": [
+            "Huge",
+            "Gargantuan",
+            "Large"
+          ]
         }
       }
     ],
@@ -19152,7 +19465,19 @@
         "half": false,
         "radius": 10,
         "recharge": 5,
-        "condition": "Prone"
+        "condition": "Prone",
+        "push": 10
+      }
+    ],
+    "reactions": [
+      {
+        "name": "No Sell",
+        "kind": "reduce",
+        "dice": [
+          2,
+          10
+        ],
+        "uses": 1
       }
     ]
   },
@@ -19262,6 +19587,32 @@
         "radius": 60,
         "recharge": 5,
         "condition": "Slowed"
+      },
+      {
+        "name": "Terrifying Roar",
+        "dc": 19,
+        "save": "Wisdom",
+        "damage": [
+          [
+            "2d10",
+            "Psychic"
+          ]
+        ],
+        "enemiesOnly": true,
+        "radius": 30,
+        "condition": "Frightened",
+        "shape": "emanation",
+        "timing": "legendary",
+        "once": true
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "name": "Pounce",
+        "kind": "charge",
+        "timing": "legendary",
+        "speed": 0.5,
+        "strike": true
       }
     ]
   },
@@ -19323,7 +19674,19 @@
       "Constitution": 5,
       "Intelligence": 6,
       "Wisdom": 0
-    }
+    },
+    "reactions": [
+      {
+        "kind": "redirect",
+        "name": "Redirect Attack"
+      }
+    ],
+    "bonusActions": [
+      {
+        "kind": "repair",
+        "name": "Repair Prototype"
+      }
+    ]
   },
   "Goblin Hexer": {
     "name": "Goblin Hexer",
@@ -19376,7 +19739,14 @@
       0,
       []
     ],
-    "statBlock": "Goblin Hexer\nSmall fey (goblinoid), chaotic neutral\nArmor Class 13\nHit Points 45 (10d6 + 10)\nSpeed 30 ft.\nSTR\n8\n(-1)\nDEX\n16\n(+3)\nCON\n12\n(+1)\nINT\n16\n(+3)\nWIS\n10\n(0)\nCHA\n10\n(0)\nSkills Sleight of Hand +5 , Stealth +7\nSenses Darkvision 60 ft.\nLanguages Common, Goblin\nChallenge 3 (700 XP)\nProficiency Bonus +2\nActions\nMultiattack. The goblin makes two Hex Stick attacks. It can\nreplace one attack with a use of Spellcasting.\nHex Stick. Melee or Ranged Attack Roll: +5 , reach 5 ft. or\nrange 60 ft. Hit: 12 (2d8 + 3) Psychic damage.\nSpellcasting. The goblin casts one of the following spells,\nusing Intelligence as the spellcasting ability (spell save DC\n13):\nAt Will: Minor Illusion\n1/Day Each: Blindness/Deafness, Faerie Fire, Grease\nReactions\nJinx. Trigger: A creature the goblin can see hits it with an\nattack roll. Response—Wisdom Saving Throw: DC 13, the\ntriggering creature. Failure: The attack misses instead."
+    "statBlock": "Goblin Hexer\nSmall fey (goblinoid), chaotic neutral\nArmor Class 13\nHit Points 45 (10d6 + 10)\nSpeed 30 ft.\nSTR\n8\n(-1)\nDEX\n16\n(+3)\nCON\n12\n(+1)\nINT\n16\n(+3)\nWIS\n10\n(0)\nCHA\n10\n(0)\nSkills Sleight of Hand +5 , Stealth +7\nSenses Darkvision 60 ft.\nLanguages Common, Goblin\nChallenge 3 (700 XP)\nProficiency Bonus +2\nActions\nMultiattack. The goblin makes two Hex Stick attacks. It can\nreplace one attack with a use of Spellcasting.\nHex Stick. Melee or Ranged Attack Roll: +5 , reach 5 ft. or\nrange 60 ft. Hit: 12 (2d8 + 3) Psychic damage.\nSpellcasting. The goblin casts one of the following spells,\nusing Intelligence as the spellcasting ability (spell save DC\n13):\nAt Will: Minor Illusion\n1/Day Each: Blindness/Deafness, Faerie Fire, Grease\nReactions\nJinx. Trigger: A creature the goblin can see hits it with an\nattack roll. Response—Wisdom Saving Throw: DC 13, the\ntriggering creature. Failure: The attack misses instead.",
+    "reactions": [
+      {
+        "name": "Jinx",
+        "kind": "jinx",
+        "dc": 13
+      }
+    ]
   },
   "Green Dragonflight Dragon (Gargantuan)": {
     "name": "Green Dragonflight Dragon (Gargantuan)",
@@ -19460,6 +19830,15 @@
         "half": true,
         "radius": 90,
         "recharge": 5
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "timing": "legendary",
+        "name": "Pounce",
+        "kind": "charge",
+        "strike": true,
+        "speed": 0.5
       }
     ]
   },
@@ -19545,6 +19924,15 @@
         "half": true,
         "radius": 90,
         "recharge": 5
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "timing": "legendary",
+        "name": "Pounce",
+        "kind": "charge",
+        "strike": true,
+        "speed": 0.5
       }
     ]
   },
@@ -19675,7 +20063,51 @@
         "range": 60,
         "condition": "Petrified",
         "replace": "Ice Shard",
-        "attacks": 2
+        "attacks": 2,
+        "expires": "end"
+      },
+      {
+        "name": "Frost Nova",
+        "dc": 22,
+        "save": "Constitution",
+        "damage": [
+          [
+            "4d6",
+            "Cold"
+          ]
+        ],
+        "enemiesOnly": true,
+        "radius": 20,
+        "half": true,
+        "condition": "Frozen",
+        "shape": "emanation",
+        "timing": "legendary",
+        "once": true
+      }
+    ],
+    "reactions": [
+      {
+        "name": "Freezing Counterspell",
+        "kind": "counterspell",
+        "dc": 22,
+        "condition": "Restrained"
+      }
+    ],
+    "bonusActions": [
+      {
+        "name": "Misty Step",
+        "kind": "teleport",
+        "range": 30,
+        "uses": 3
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "name": "Ice Barrier",
+        "kind": "barrier",
+        "timing": "legendary",
+        "hp": 30,
+        "once": true
       }
     ]
   },
@@ -19727,7 +20159,8 @@
           "Cold"
         ],
         "onHit": {
-          "condition": "Paralyzed"
+          "condition": "Paralyzed",
+          "expires": "start"
         }
       },
       {
@@ -19798,6 +20231,40 @@
       "Frightened",
       "Paralyzed",
       "Poisoned"
+    ],
+    "reactions": [
+      {
+        "name": "Protective Magic (Shield)",
+        "kind": "parry",
+        "ac": 5
+      },
+      {
+        "name": "Protective Magic (Counterspell)",
+        "kind": "counterspell",
+        "dc": 21
+      }
+    ],
+    "specialActions": [
+      {
+        "timing": "legendary",
+        "name": "Death and Decay",
+        "save": "Wisdom",
+        "dc": 21,
+        "shape": "sphere",
+        "range": 120,
+        "radius": 20,
+        "damage": [
+          [
+            "2d6",
+            "Necrotic"
+          ]
+        ],
+        "half": true,
+        "once": true,
+        "condition": "Cursed",
+        "expires": "end",
+        "enemiesOnly": true
+      }
     ]
   },
   "Lich King Arthas": {
@@ -19870,7 +20337,10 @@
         "dmgMod": 0,
         "damageTypes": [
           "Cold"
-        ]
+        ],
+        "onHit": {
+          "push": 10
+        }
       }
     ],
     "multiAttack": {
@@ -19906,6 +20376,57 @@
       "Paralyzed",
       "Petrified",
       "Stunned"
+    ],
+    "bonusActions": [
+      {
+        "name": "Rush",
+        "kind": "charge"
+      }
+    ],
+    "specialActions": [
+      {
+        "name": "Remorseless Winter",
+        "dc": 23,
+        "save": "Constitution",
+        "damage": [
+          [
+            "7d6",
+            "Cold"
+          ]
+        ],
+        "enemiesOnly": true,
+        "radius": 30,
+        "half": true,
+        "condition": "Exhaustion",
+        "shape": "emanation",
+        "timing": "legendary",
+        "once": true
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "name": "Strike",
+        "kind": "charge",
+        "timing": "legendary",
+        "strike": true
+      }
+    ],
+    "reactions": [
+      {
+        "kind": "counterspell",
+        "name": "Defile",
+        "dc": 23,
+        "condition": "Defile",
+        "onExpire": {
+          "radius": 10,
+          "damage": [
+            [
+              "2d10",
+              "Necrotic"
+            ]
+          ]
+        }
+      }
     ]
   },
   "Lord Marrowgar": {
@@ -20026,6 +20547,23 @@
         "radius": 60,
         "recharge": 5,
         "condition": "Restrained"
+      },
+      {
+        "timing": "legendary",
+        "name": "Coldflame",
+        "save": "Dexterity",
+        "dc": 21,
+        "shape": "line",
+        "radius": 300,
+        "width": 10,
+        "damage": [
+          [
+            "3d10",
+            "Cold"
+          ]
+        ],
+        "half": true,
+        "once": true
       }
     ]
   },
@@ -20172,7 +20710,10 @@
           "dmgMod": 9,
           "damageTypes": [
             "Bludgeoning"
-          ]
+          ],
+          "onHit": {
+            "push": 60
+          }
         }
       ]
     ],
@@ -20203,6 +20744,29 @@
         "half": true,
         "radius": 90,
         "recharge": 5
+      },
+      {
+        "name": "Pyroclastic Eruption",
+        "dc": 22,
+        "save": "Dexterity",
+        "damage": [
+          [
+            "3d6",
+            "Fire"
+          ],
+          [
+            "3d6",
+            "Bludgeoning"
+          ]
+        ],
+        "enemiesOnly": true,
+        "shape": "sphere",
+        "range": 120,
+        "radius": 10,
+        "half": true,
+        "condition": "Prone",
+        "timing": "legendary",
+        "once": true
       }
     ]
   },
@@ -20283,7 +20847,30 @@
         "half": true,
         "radius": 30,
         "uses": 1
+      },
+      {
+        "name": "Eerie Howl",
+        "dc": 17,
+        "save": "Wisdom",
+        "damage": [
+          [
+            "4d6",
+            "Psychic"
+          ]
+        ],
+        "enemiesOnly": true,
+        "radius": 60,
+        "half": true,
+        "condition": "Frightened",
+        "repeatSave": true,
+        "recharge": 5,
+        "timing": "bonus_action",
+        "shape": "emanation",
+        "oneActivity": true
       }
+    ],
+    "combatTraits": [
+      "Pack Tactics"
     ]
   },
   "Plagueworks Ooze": {
@@ -20434,6 +21021,52 @@
     "conditionImmunities": [
       "Charmed",
       "Exhaustion"
+    ],
+    "specialActions": [
+      {
+        "name": "Sanguine Drain",
+        "dc": 20,
+        "save": "Constitution",
+        "damage": [
+          [
+            "4d6",
+            "Necrotic"
+          ]
+        ],
+        "enemiesOnly": true,
+        "range": 30,
+        "drain": "heal",
+        "exclude": [
+          "construct",
+          "undead"
+        ],
+        "timing": "bonus_action",
+        "shape": "single"
+      },
+      {
+        "name": "Beguile",
+        "dc": 20,
+        "save": "Wisdom",
+        "damage": [],
+        "enemiesOnly": true,
+        "range": 60,
+        "condition": "Paralyzed",
+        "magical": true,
+        "repeatSave": true,
+        "targetType": "humanoid",
+        "shape": "single",
+        "timing": "legendary",
+        "once": true
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "name": "Umbral Strike",
+        "kind": "charge",
+        "timing": "legendary",
+        "speed": 0.5,
+        "strike": true
+      }
     ]
   },
   "Prince Taldaram": {
@@ -20547,6 +21180,50 @@
         "radius": 30,
         "recharge": 5,
         "condition": "Speed -10"
+      },
+      {
+        "name": "Sanguine Drain",
+        "dc": 20,
+        "save": "Constitution",
+        "damage": [
+          [
+            "4d6",
+            "Necrotic"
+          ]
+        ],
+        "enemiesOnly": true,
+        "range": 30,
+        "drain": "heal",
+        "exclude": [
+          "construct",
+          "undead"
+        ],
+        "timing": "bonus_action",
+        "shape": "single"
+      },
+      {
+        "name": "Beguile",
+        "dc": 20,
+        "save": "Wisdom",
+        "damage": [],
+        "enemiesOnly": true,
+        "range": 60,
+        "condition": "Paralyzed",
+        "magical": true,
+        "repeatSave": true,
+        "targetType": "humanoid",
+        "shape": "single",
+        "timing": "legendary",
+        "once": true
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "name": "Umbral Strike",
+        "kind": "charge",
+        "timing": "legendary",
+        "speed": 0.5,
+        "strike": true
       }
     ]
   },
@@ -20604,7 +21281,11 @@
         "dmgMod": 6,
         "damageTypes": [
           "Lightning"
-        ]
+        ],
+        "onHit": {
+          "push": 5,
+          "condition": "Prone"
+        }
       }
     ],
     "multiAttack": {
@@ -20633,6 +21314,52 @@
     "conditionImmunities": [
       "Charmed",
       "Exhaustion"
+    ],
+    "specialActions": [
+      {
+        "name": "Sanguine Drain",
+        "dc": 20,
+        "save": "Constitution",
+        "damage": [
+          [
+            "4d6",
+            "Necrotic"
+          ]
+        ],
+        "enemiesOnly": true,
+        "range": 30,
+        "drain": "heal",
+        "exclude": [
+          "construct",
+          "undead"
+        ],
+        "timing": "bonus_action",
+        "shape": "single"
+      },
+      {
+        "name": "Beguile",
+        "dc": 20,
+        "save": "Wisdom",
+        "damage": [],
+        "enemiesOnly": true,
+        "range": 60,
+        "condition": "Paralyzed",
+        "magical": true,
+        "repeatSave": true,
+        "targetType": "humanoid",
+        "shape": "single",
+        "timing": "legendary",
+        "once": true
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "name": "Umbral Strike",
+        "kind": "charge",
+        "timing": "legendary",
+        "speed": 0.5,
+        "strike": true
+      }
     ]
   },
   "Professor Putricide, Phase 1": {
@@ -20698,6 +21425,12 @@
       "Exhaustion",
       "Frightened",
       "Poisoned"
+    ],
+    "bonusActions": [
+      {
+        "name": "Bounding Enthusiasm",
+        "kind": "charge"
+      }
     ]
   },
   "Professor Putricide, Phase 2": {
@@ -20782,6 +21515,12 @@
         "recharge": 4,
         "condition": "Poisoned",
         "points": 3
+      }
+    ],
+    "bonusActions": [
+      {
+        "name": "Bounding Enthusiasm",
+        "kind": "charge"
       }
     ]
   },
@@ -21022,6 +21761,26 @@
         "radius": 60,
         "replace": "Claw",
         "attacks": 2
+      },
+      {
+        "name": "Mutated Infection",
+        "shape": "single",
+        "range": 60,
+        "save": "Constitution",
+        "dc": 20,
+        "condition": "Poisoned",
+        "timing": "bonus_action",
+        "repeatSave": true,
+        "recharge": 5,
+        "blockHealing": true,
+        "ongoing": [
+          [
+            "6d6",
+            "Acid"
+          ]
+        ],
+        "enemiesOnly": true,
+        "damage": []
       }
     ]
   },
@@ -21060,7 +21819,15 @@
         "dmgMod": 3,
         "damageTypes": [
           "Piercing"
-        ]
+        ],
+        "onHit": {
+          "advantageDamage": [
+            [
+              "3d6",
+              "Piercing"
+            ]
+          ]
+        }
       },
       {
         "name": "Longbow",
@@ -21076,7 +21843,15 @@
         "dmgMod": 3,
         "damageTypes": [
           "Piercing"
-        ]
+        ],
+        "onHit": {
+          "advantageDamage": [
+            [
+              "3d6",
+              "Piercing"
+            ]
+          ]
+        }
       }
     ],
     "multiAttack": {
@@ -21092,7 +21867,19 @@
     "saveBonuses": {
       "Dexterity": 5,
       "Intelligence": 4
-    }
+    },
+    "reactions": [
+      {
+        "name": "Uncanny Dodge",
+        "kind": "halve"
+      }
+    ],
+    "bonusActions": [
+      {
+        "name": "Aim",
+        "kind": "aim"
+      }
+    ]
   },
   "Servant of the Throne": {
     "name": "Servant of the Throne",
@@ -21166,6 +21953,26 @@
       "Frightened",
       "Paralyzed",
       "Poisoned"
+    ],
+    "reactions": [
+      {
+        "name": "Protective Magic (Shield)",
+        "kind": "parry",
+        "ac": 5
+      },
+      {
+        "name": "Protective Magic (Counterspell)",
+        "kind": "counterspell",
+        "dc": 17
+      }
+    ],
+    "bonusActions": [
+      {
+        "name": "Misty Step",
+        "kind": "teleport",
+        "range": 30,
+        "uses": 3
+      }
     ]
   },
   "Sindragosa": {
@@ -21222,7 +22029,10 @@
         "dmgMod": 0,
         "damageTypes": [
           "Cold"
-        ]
+        ],
+        "onHit": {
+          "push": -40
+        }
       }
     ],
     "multiAttack": {
@@ -21269,7 +22079,63 @@
         "half": true,
         "radius": 60,
         "recharge": 5,
-        "condition": "Restrained"
+        "condition": "Restrained",
+        "expires": "end"
+      },
+      {
+        "name": "Blistering Cold",
+        "dc": 22,
+        "save": "Constitution",
+        "damage": [
+          [
+            "3d12",
+            "Cold"
+          ]
+        ],
+        "enemiesOnly": true,
+        "radius": 20,
+        "timing": "bonus_action",
+        "shape": "emanation"
+      },
+      {
+        "name": "Terrifying Roar",
+        "dc": 20,
+        "save": "Wisdom",
+        "damage": [
+          [
+            "2d10",
+            "Psychic"
+          ]
+        ],
+        "enemiesOnly": true,
+        "radius": 30,
+        "condition": "Frightened",
+        "shape": "emanation",
+        "timing": "legendary",
+        "once": true
+      }
+    ],
+    "reactions": [
+      {
+        "name": "Unchained Magic",
+        "kind": "counterspell",
+        "dc": 20,
+        "uses": 2,
+        "damage": [
+          [
+            "2d12",
+            "Psychic"
+          ]
+        ]
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "name": "Pounce",
+        "kind": "charge",
+        "timing": "legendary",
+        "speed": 0.5,
+        "strike": true
       }
     ]
   },
@@ -21532,6 +22398,12 @@
         "uses": 1,
         "condition": "Blinded"
       }
+    ],
+    "bonusActions": [
+      {
+        "name": "Cunning Action (Disengage)",
+        "kind": "disengage"
+      }
     ]
   },
   "Sylvanas Windrunner": {
@@ -21647,6 +22519,16 @@
         ],
         "execute": 50
       }
+    ],
+    "combatTraits": [
+      "Avoidance"
+    ],
+    "bonusActions": [
+      {
+        "name": "Shadow Step",
+        "kind": "teleport",
+        "range": 30
+      }
     ]
   },
   "The Damned": {
@@ -21717,6 +22599,16 @@
       "Frightened",
       "Paralyzed",
       "Poisoned"
+    ],
+    "combatTraits": [
+      "Blood Frenzy"
+    ],
+    "reactions": [
+      {
+        "name": "Deadly Reach",
+        "kind": "reach",
+        "range": 15
+      }
     ]
   },
   "Tirion Fordring": {
@@ -21857,6 +22749,9 @@
       "Charmed",
       "Exhaustion",
       "Frightened"
+    ],
+    "combatTraits": [
+      "Flyby"
     ]
   },
   "Vampire Nightbringer": {
@@ -22038,6 +22933,51 @@
     "conditionImmunities": [
       "Charmed",
       "Exhaustion"
+    ],
+    "specialActions": [
+      {
+        "name": "Sanguine Drain",
+        "dc": 18,
+        "save": "Constitution",
+        "damage": [
+          [
+            "4d6",
+            "Necrotic"
+          ]
+        ],
+        "enemiesOnly": true,
+        "range": 30,
+        "drain": "heal",
+        "exclude": [
+          "construct",
+          "undead"
+        ],
+        "timing": "bonus_action",
+        "shape": "single"
+      },
+      {
+        "name": "Beguile",
+        "dc": 18,
+        "save": "Wisdom",
+        "damage": [],
+        "enemiesOnly": true,
+        "range": 60,
+        "condition": "Incapacitated",
+        "magical": true,
+        "repeatSave": false,
+        "shape": "single",
+        "timing": "legendary",
+        "once": true
+      }
+    ],
+    "legendaryOptions": [
+      {
+        "name": "Umbral Strike",
+        "kind": "charge",
+        "timing": "legendary",
+        "speed": 0.5,
+        "strike": true
+      }
     ]
   },
   "Vengeful Geist": {
@@ -22075,7 +23015,18 @@
         "dmgMod": 4,
         "damageTypes": [
           "Slashing"
-        ]
+        ],
+        "onHit": {
+          "leap": {
+            "damage": [
+              [
+                "4d6",
+                "Slashing"
+              ]
+            ],
+            "condition": "Prone"
+          }
+        }
       }
     ],
     "multiAttack": {},
@@ -22098,6 +23049,19 @@
       "Charmed",
       "Exhaustion",
       "Poisoned"
+    ],
+    "combatTraits": [
+      "Pack Tactics",
+      "Avoidance"
+    ],
+    "bonusActions": [
+      {
+        "name": "Leap",
+        "kind": "teleport",
+        "range": 30,
+        "movementCost": 10,
+        "recharge": 4
+      }
     ]
   },
   "Warrior Commander": {
@@ -22137,7 +23101,8 @@
           "Slashing"
         ],
         "onHit": {
-          "condition": "Sap"
+          "condition": "Sap",
+          "expires": "start"
         }
       },
       {
@@ -22172,6 +23137,20 @@
       "Dexterity": 9,
       "Constitution": 8,
       "Wisdom": 7
-    }
+    },
+    "reactions": [
+      {
+        "name": "Counterattack",
+        "kind": "counter",
+        "ac": 4
+      }
+    ],
+    "bonusActions": [
+      {
+        "name": "Tactical Charge",
+        "kind": "charge",
+        "speed": 0.5
+      }
+    ]
   }
 }

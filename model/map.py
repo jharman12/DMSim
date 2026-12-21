@@ -54,7 +54,7 @@ class Map:
         state.pop('_terrain_distances', None)
         return state
 
-    def moveActor(self, mover, coord, *, budget_hexes=None):
+    def moveActor(self, mover, coord, *, budget_hexes=None, forced=False, safe=False):
         """Validate the entire move before changing the board. Return success."""
         from engine.size_utils import get_size_cat, compute_footprint, get_actor_anchor
 
@@ -78,14 +78,22 @@ class Map:
             if c in walls or (occupant != '' and occupant is not mover):
                 return False
 
+        from engine import rules, tactics
+        entering = []
+        if not forced and moverCoord != coord:
+            if not tactics.allowed(mover, coord, self) or not rules.movement(mover):
+                return False
+            if not safe:
+                entering = tactics.movement_reactions(mover, self, new_footprint)
+                if entering is None:
+                    return False
+
         if size_cat in ('Tiny', 'Small', 'Medium'):
             self.arrayCenters[moverCoord] = ''
         else:
             for c, occupant in self.arrayCenters.items():
                 if occupant is mover:
                     self.arrayCenters[c] = ''
-        neighbors = self.neighbors(moverCoord)
-        dprint(neighbors)
 
         dprint('\t\t', mover.name, 'is going from', moverCoord, 'to', coord, 'which is a distance of', distance)
 
@@ -96,25 +104,12 @@ class Map:
 
         self.printCurrMap()
         if moverCoord != coord:
-            reacted: set = set()
-            if mover in self.party:
-                for neig in neighbors:
-                    actor = self.arrayCenters[self._coord_list[neig]]
-                    if actor in self.enemy and actor.reaction and id(actor) not in reacted:
-                        reactDis = self.distanceCalc(neig, coordIndex)
-                        if reactDis >= 2:
-                            reacted.add(id(actor))
-                            dprint('youre enemyList', actor.name, 'and you should be able to react')
-                            takeReaction(actor, self, mover)
-            if mover in self.enemy:
-                for neig in neighbors:
-                    actor = self.arrayCenters[self._coord_list[neig]]
-                    if actor in self.party and actor.reaction and id(actor) not in reacted:
-                        reactDis = self.distanceCalc(neig, coordIndex)
-                        if reactDis >= 2:
-                            reacted.add(id(actor))
-                            dprint('youre partyList', actor.name, 'and you should be able to react')
-                            takeReaction(actor, self, mover)
+            if not forced:
+                mover.movedThisTurn = True
+            rules.release_grapples(self)
+            for foe in entering:
+                if mover.health > 0:
+                    takeReaction(foe, self, mover)
             if self.graphicsViewer is not None:
                 newIndex = self.convertToViewerCoords(coord)
                 fp_indices = [self.convertToViewerCoords(c) for c in new_footprint if c in self.arrayCenters]

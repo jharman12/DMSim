@@ -15,7 +15,7 @@ if getattr(sys, 'frozen', False):
     dmSimPath = str(_ap.APP_ROOT)
 sys.path.insert(0, dmSimPath)
 from engine.combat import begin_turn, legendary_responders, takeTurn, removeDeadActors
-from engine.rules import reset_resources
+from engine.rules import end_turn, reset_resources
 from engine.persistent import tick_persistent_spells
 from engine.utils import dprint
 from model.map import Map
@@ -170,16 +170,14 @@ class interactiveEncounter:
             self.removeDeadActors()
             if not self.sortedInitList:
                 return None
-            if not can_act:
-                self.nextTurn()
-                continue
 
             if not self.map.enemy or not self.map.party:
                 return None
             interactive = actor.name in getattr(self, 'interactive_actors', set())
-            turn = takeTurn(actor, self.map, interactive=interactive)
+            turn = takeTurn(actor, self.map, interactive=interactive) if can_act else None
             if interactive and turn is not None:
                 return turn
+            end_turn(actor, self.map)
             self.removeDeadActors()
             for enemy in legendary_responders(actor, self.map):
                 enemy.takeLegAction(self.map)

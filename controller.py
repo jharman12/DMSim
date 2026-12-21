@@ -5,6 +5,7 @@ The GUI should only ever import from this module when it needs to interact with
 the simulation. The engine/model layer must never import Qt.
 """
 from PyQt5.QtCore import QObject, pyqtSignal
+from engine.rules import end_turn as finish_effects
 from engine.combat import doAction, legendary_responders
 from engine.targeting import calcMoveHexes
 import engine.dice as _dice
@@ -196,7 +197,8 @@ class SimController(QObject):
 
         self._install_roll_provider(actor)
         try:
-            doAction(actor, map_obj, turn_choice)
+            if doAction(actor, map_obj, turn_choice) is False:
+                return False
             self._encounter.removeDeadActors()
         finally:
             self._clear_roll_provider()
@@ -235,8 +237,12 @@ class SimController(QObject):
         all_actors = list(self._encounter.totalList)
         health_before = {a: (int(a.health), int(a.maxHealth)) for a in all_actors}
 
+        self._install_roll_provider(actor)
+        try:
+            finish_effects(actor, map_obj)
+        finally:
+            self._clear_roll_provider()
         self._encounter.removeDeadActors()
-
         for enemy in legendary_responders(actor, map_obj):
             self.log_message.emit(f'Legendary Action check by: {enemy.name}\n')
             self._install_roll_provider(enemy)

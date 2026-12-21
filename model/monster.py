@@ -16,7 +16,6 @@ sys.path.insert(1, str(_root))
 
 from engine.dice import down_round, weibull, cone
 from engine.combat import _parse_range_ft, monster_weapon_average
-from engine.dice import rollDice
 from engine.utils import dprint
 from engine import rules
 from model.weapon import WeaponNew
@@ -190,23 +189,8 @@ class Monster(Actor):
         #self.initialTotalSlots = sum(self.spellSlots.values())
     
     def takeLegAction(self, grid):
-        from engine.special import weapon_hit
-        from engine.size_utils import actor_to_actor_distance
-        opponents = grid.party if self in grid.enemy else grid.enemy
-        distances = [(actor_to_actor_distance(self, t, grid), t) for t in opponents if t.alive]
-        if not distances or self.legActions < 1:
-            return
-        distance, target = min(distances, key=lambda pair: pair[0])
-        options = [w for w in self.legActionWeapon if w.range >= distance * 5
-                   and rules.available(self, w.name)]
-        if not options:
-            return
-        weapon = max(options, key=monster_weapon_average)
-        rules.spend(self, weapon.name)
-        roll = rollDice(1, 20, grid)[0]
-        if roll + weapon.attackMod >= target.ac:
-            weapon_hit(self, target, weapon, grid, roll == 20, own_turn=False)
-        self.legActions -= 1
+        from engine.tactics import legendary
+        legendary(self, grid)
 
 
 class MonsterDump:

@@ -62,7 +62,7 @@ def configure(actor, record):
         name = action['name']
         if not name or name in weapons or name in actor.specialActions or name in actor.spells:
             raise ValueError(f'Duplicate action {name}')
-        if action['shape'] not in ('cone', 'sphere', 'emanation', 'single'):
+        if action['shape'] not in ('cone', 'sphere', 'emanation', 'single', 'line'):
             raise ValueError(f'Invalid shape for {name}')
         if action.get('save') not in ABILITIES or action['dc'] <= 0:
             raise ValueError(f'Invalid saving throw for {name}')
@@ -80,8 +80,31 @@ def configure(actor, record):
         if 'shared' in action and action['shared'] not in actor.specialActions:
             raise ValueError(f'Unknown shared resource for {name}')
         actor.specialActions[name] = action
+    actor.traits = set(record.get('combatTraits', []))
+    actor.reactions = record.get('reactions', [])
+    actor.bonuses = record.get('bonusActions', [])
+    actor.legendaryOptions = record.get('legendaryOptions', [])
     actor.limits = {}
-    for name, entry in list(actor.specialActions.items()) + [(w.name, vars(w)) for w in actor.weaponList]:
+    for spec in actor.specialActions.values():
+        if spec.get('timing', 'action') not in ('action', 'bonus_action', 'legendary'):
+            raise ValueError('Invalid action timing')
+    for spec in actor.legendaryOptions + list(actor.specialActions.values()):
+        if spec.get('cost', 1) < 1:
+            raise ValueError('Invalid action cost')
+    options = actor.reactions + actor.bonuses + actor.legendaryOptions
+    for spec in options:
+        valid = (('parry', 'counter', 'jinx', 'reduce', 'shield', 'halve', 'reach', 'counterspell', 'redirect')
+                 if spec in actor.reactions else ('charge', 'teleport', 'aim', 'disengage', 'barrier', 'repair'))
+        if not spec['name'] or spec['kind'] not in valid:
+            raise ValueError('Invalid reactive or bonus action')
+        required = {'parry': 'ac', 'counter': 'ac', 'jinx': 'dc', 'counterspell': 'dc',
+                    'reach': 'range', 'teleport': 'range', 'shield': 'hp', 'barrier': 'hp'}
+        key = required.get(spec['kind'])
+        if key and spec.get(key, 0) <= 0:
+            raise ValueError(f'Missing {key} for {spec["name"]}')
+        validate_damage(spec.get('damage', []))
+    entries = list(actor.specialActions.items()) + [(w.name, vars(w)) for w in actor.weaponList]
+    for name, entry in entries + [(s['name'], s) for s in options]:
         recharge, uses = entry.get('recharge'), entry.get('uses')
         if recharge is not None or uses is not None:
             if ((recharge is not None and (type(recharge) is not int or recharge not in range(1, 7)))
@@ -100,6 +123,20 @@ def reset_resources(actor):
     actor.remainingUses = {k: uses for k, (_, uses) in getattr(actor, 'limits', {}).items()
                            if uses is not None}
     actor.timedEffects = {}
+    actor.active_conditions = set()
+    actor.restrained = []
+    actor.concentration_spell = None
+    actor.effectRules = {}
+    actor.turnNumber = 0
+    actor.effectSources = {}
+    actor.repeatSaves = {}
+    actor.escape = None
+    actor.tempHP = actor.exhaustion = 0
+    actor.reaction = 1
+    actor.disengaged = actor.aimed = actor.stood = actor.leaped = False
+    actor.legendaryUsed = set()
+    actor.hasAction = actor.hasBonusAction = True
+    actor.castLevelled = actor.castBonusSpell = False
     actor.firstHits = set()
     actor.delayedHits = []
     actor.wounds = {}
@@ -128,7 +165,18 @@ def start_turn(actor, grid):
     # Called once on initiative entry, never when rebuilding a saved action menu.
     if not hasattr(actor, 'cooldowns'):
         reset_resources(actor)
+    actor.turnSpeed = getattr(actor, 'speed', 0)
+    actor.movementSpent = 0
+    actor.movedThisTurn = False
+    actor.turnNumber = getattr(actor, 'turnNumber', 0) + 1
+    expire_source_effects(actor, grid, 'start')
     actor.firstHits.clear()
+    actor.hasAction = actor.hasBonusAction = True
+    actor.castLevelled = actor.castBonusSpell = False
+    actor.reaction = 1
+    actor.disengaged = actor.aimed = actor.stood = actor.leaped = False
+    actor.legActions = getattr(actor, 'maxLegActions', 0)
+    actor.legendaryUsed = set()
     if not hasattr(actor, "wounds"):
         actor.wounds = {}
     for name in sorted(actor.cooldowns):
@@ -137,39 +185,132 @@ def start_turn(actor, grid):
             actor.cooldowns.remove(name)
             safe_log(f'{actor.name} recharges {name}', grid)
     for effect, remaining in list(actor.timedEffects.items()):
+        if remaining is None:
+            continue
         if remaining <= 0:
-            del actor.timedEffects[effect]
-            getattr(actor, 'active_conditions', set()).discard(effect)
+            clear(actor, effect)
         else:
             actor.timedEffects[effect] -= 1
+    if 'Prone' in actor.timedEffects and movement(actor) and not incapacitated(actor):
+        clear(actor, 'Prone')
+        actor.stood = True
+        safe_log(f'{actor.name} stands up', grid)
 
 
 def immune(actor, effect):
     return effect in getattr(actor, 'conditionImmunities', ())
 
 
-def apply_condition(target, effect, grid):
+def clear(actor, effect):
+    getattr(actor, 'timedEffects', {}).pop(effect, None)
+    getattr(actor, 'active_conditions', set()).discard(effect)
+    getattr(actor, 'effectSources', {}).pop(effect, None)
+    getattr(actor, 'repeatSaves', {}).pop(effect, None)
+    getattr(actor, 'effectRules', {}).pop(effect, None)
+    if getattr(actor, 'escape', None) and actor.escape[0] == effect:
+        actor.escape = None
+
+
+def apply_condition(target, effect, grid, source=None, spec=None):
     if not effect or immune(target, effect):
         return
+    spec = spec or {}
+    if not hasattr(target, 'effectSources'):
+        target.effectSources, target.repeatSaves = {}, {}
+    if not hasattr(target, 'effectRules'):
+        target.effectRules = {}
     if not hasattr(target, 'timedEffects'):
         target.timedEffects = {}
-    target.timedEffects[effect] = 1
+    if effect == 'Exhaustion':
+        target.exhaustion = getattr(target, 'exhaustion', 0) + 1
+        if target.exhaustion >= 6:
+            target.alive = 0
+    if spec.get('grapple'):
+        from engine.size_utils import get_size_cat
+        if immune(target, 'Grappled') or get_size_cat(target) in spec.get('excludeSizes', []):
+            return
+        held = [a for a in grid.enemy + grid.party if held_by(a, source)]
+        if target not in held and len(held) >= spec.get('capacity', 1):
+            return
+    clear(target, effect)
+    if spec.get('escape'):
+        target.escape = (effect, spec['escape'], spec.get('grapple', 0))
+    if spec.get('repeatSave'):
+        target.repeatSaves[effect] = (spec['save'], spec['dc'], spec.get('magical', False))
+    target.timedEffects[effect] = 10 if spec.get('repeatSave') else 1
+    if spec.get('escape') or effect in ('Exhaustion', 'Prone'):
+        target.timedEffects[effect] = None
+    target.effectSources[effect] = source
+    target.effectRules[effect] = (spec, getattr(source, 'turnNumber', 0))
+    if spec.get('expires'):
+        target.timedEffects[effect] = None
     getattr(target, 'active_conditions', set()).add(effect)
     safe_log(f'{target.name} gains {effect}', grid)
+    if incapacitated(target):
+        release_grapples(grid)
+
+
+def held_by(target, source):
+    escape = getattr(target, 'escape', None)
+    return bool(escape and escape[2] and target.effectSources.get(escape[0]) is source)
+
+
+def release_grapples(grid):
+    from engine.size_utils import actor_to_actor_distance
+    for target in getattr(grid, 'enemy', []) + getattr(grid, 'party', []):
+        escape = getattr(target, 'escape', None)
+        if escape and escape[2]:
+            source = target.effectSources.get(escape[0])
+            if (not source or not source.alive or source.health <= 0 or incapacitated(source)
+                    or actor_to_actor_distance(source, target, grid) * 5 > escape[2]):
+                clear(target, escape[0])
+
+
+def expire_source_effects(actor, grid, when):
+    for target in getattr(grid, 'party', []) + getattr(grid, 'enemy', []):
+        for effect, (spec, turn) in list(getattr(target, 'effectRules', {}).items()):
+            if (spec.get('expires') == when and target.effectSources.get(effect) is actor
+                    and (not actor.alive or turn < getattr(actor, 'turnNumber', 0))):
+                clear(target, effect)
+
+
+def has_effect_rule(actor, key):
+    return any(spec.get(key) for spec, _ in getattr(actor, 'effectRules', {}).values())
+
+
+def end_turn(actor, grid):
+    from engine.dice import rollSave
+    expire_source_effects(actor, grid, 'end')
+    for effect, (ability, dc, magical) in list(getattr(actor, 'repeatSaves', {}).items()):
+        if actor.alive and not rollSave(actor, ability, dc, grid, magical=magical):
+            clear(actor, effect)
+            safe_log(f'{actor.name} recovers from {effect}', grid)
+    for effect, remaining in list(getattr(actor, 'timedEffects', {}).items()):
+        if remaining == 0:
+            spec, _ = getattr(actor, 'effectRules', {}).get(effect, ({}, None))
+            if spec.get('onExpire'):
+                from engine.special import burst
+                burst(actor.effectSources[effect], actor, spec['onExpire'], grid)
+            clear(actor, effect)
+    actor.disengaged = actor.aimed = actor.leaped = False
 
 
 def incapacitated(actor):
-    return bool({'Stunned', 'Paralyzed', 'Incapacitated', 'Petrified'}
+    return bool({'Stunned', 'Paralyzed', 'Incapacitated', 'Petrified', 'Unconscious'}
                 & getattr(actor, 'timedEffects', {}).keys())
 
 
 def movement(actor):
     effects = getattr(actor, 'timedEffects', {})
-    if getattr(actor, 'restrained', []) or {'Restrained', 'Grappled', 'Frozen'} & effects.keys():
+    if incapacitated(actor) or getattr(actor, 'restrained', []) or {'Restrained', 'Grappled', 'Frozen'} & effects.keys():
         return 0
-    if 'Slowed' in effects or 'Prone' in effects:
-        return actor.speed // 2
-    return max(0, actor.speed - (10 if 'Speed -10' in effects else 0))
+    if has_effect_rule(actor, 'oneActivity') and not getattr(actor, 'hasAction', True):
+        return 0
+    base = getattr(actor, 'turnSpeed', actor.speed)
+    penalty = (10 if 'Speed -10' in effects else 0) + 5 * getattr(actor, 'exhaustion', 0)
+    if getattr(actor, 'stood', False) or 'Slowed' in effects or 'Prone' in effects:
+        penalty += base / 2
+    return max(0, actor.speed - penalty - getattr(actor, 'movementSpent', 0))
 
 
 def validate_damage(parts, healing=False):
@@ -206,7 +347,8 @@ def adjusted(target, parts, half=False, weapon=None):
             conditional = defense['mode']
         if conditional == 'immune' or kind in getattr(target, 'damageImmunities', ()):
             amount = 0
-        if conditional == 'resist' or kind in getattr(target, 'damageResistances', ()):
+        if (conditional == 'resist' or kind in getattr(target, 'damageResistances', ())
+                or 'Petrified' in getattr(target, 'timedEffects', {})):
             amount //= 2
         if kind in getattr(target, 'damageVulnerabilities', ()):
             amount *= 2

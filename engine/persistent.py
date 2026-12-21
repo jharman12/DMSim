@@ -128,7 +128,8 @@ def apply_zone_to_actor(ps: PersistentSpell, actor, map_obj) -> bool:
         from engine.combat import takeDmg
         parts = rules.spell_parts(ps.spell, map_obj)
         half = bool(ps.save_type) and not rollSave(actor, ps.save_type, ps.dc, map_obj, magical=True)
-        takeDmg(ps.caster, actor, sum(rules.adjusted(actor, parts, half).values()), map_obj)
+        from engine.special import save_damage
+        takeDmg(ps.caster, actor, save_damage(actor, parts, not half, bool(ps.save_type), ps.save_type), map_obj)
 
     elif ps.effect and ps.save_type:
         # CC-only spell — Restrained gets its own flag (actor can still act but can't move).
@@ -145,10 +146,9 @@ def apply_zone_to_actor(ps: PersistentSpell, actor, map_obj) -> bool:
         else:
             failed = rollSave(actor, ps.save_type, ps.dc, map_obj, magical=True)
             if failed:
-                # Mark cc as zone-applied this turn (4th element = True) so calcTurn
-                # skips the redundant second save and just loses the actor's turn.
-                actor.cc = [ps.spell.get('lvl', 1), [ps.save_type], ps.dc, True]
-                _add_condition(actor, ps.effect)
+                rules.apply_condition(actor, ps.effect, map_obj, ps.caster)
+                # The zone will roll a new save at the next start of turn.
+                actor.timedEffects[ps.effect] = 0
                 safe_log(f'\t{actor.name} is affected by {ps.spell_name}!', map_obj)
 
     return True

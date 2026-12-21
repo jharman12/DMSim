@@ -155,6 +155,42 @@ class SessionRestore(unittest.TestCase):
         self.assertEqual(w.turnChoice.castCoord, grid._coord_list[idx])
         self.assertFalse(w.actor.cooldowns)
 
+    def test_bonus_target_save_and_restore(self):
+        path = str(ROOT / 'actors' / 'savedObjs') + os.sep
+        name = 'Prince Keleseth'
+        enc = interactiveEncounter(createPartyList(['Galleus'], path), [],
+              createMonsterList([name], path), 20, str(ROOT / 'App/Maps/TestingMap.webp'))
+        w = self.window(enc)
+        w.show()
+        self.addCleanup(w.close)
+        enc.sortedInitList = dict.fromkeys(enc.enemy2List + enc.party2List, 1)
+        w.controller.set_interactive_actors({name, 'Galleus'})
+        grid = enc.map
+        actor, target = grid.enemy[0], grid.party[0]
+        origin = next(c for c in grid._coord_list if grid.arrayCenters[c] is target)
+        dest = next(grid._coord_list[i] for i in grid.neighbors(origin) if grid.arrayCenters[grid._coord_list[i]] == '')
+        self.assertTrue(grid.moveActor(actor, dest, forced=True, budget_hexes=100))
+        w.run_command()
+        self.app.processEvents()
+        w.map_view.fit_map()
+        panel = w.turn_action_panel
+        panel.bonus_action_dropdown.setCurrentText('Sanguine Drain')
+        main = w.turnChoice
+        before = main.castCoord
+        w.bonusSpellButton_pressed()
+        self.assertEqual(w.map_view.spellAreaType, 'special')
+        self.click_hex(w, grid._coord_idx[origin])
+        self.assertEqual(w._bonus_choice.castCoord, origin)
+        self.assertEqual(main.castCoord, before)
+        with patch('engine.special.rollSave', return_value=True):
+            w.bonusTurnButton()
+        self.assertLess(target.maxHealth, target.undrainedHealth)
+        self.assertTrue(w.actor.hasAction)
+        self.assertFalse(w.actor.hasBonusAction)
+        w.restore_from_save(self.save(w))
+        self.assertFalse(w.actor.hasBonusAction)
+        self.assertFalse(panel.bonus_take_turn_button.isEnabled())
+
     def weapon_turn(self):
         path = str(ROOT / 'actors/savedObjs') + os.sep
         enc = interactiveEncounter(

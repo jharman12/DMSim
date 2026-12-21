@@ -1,5 +1,7 @@
 # Combat accuracy and special attacks
 
+> This page records phases 1 and 2. See [Combat conditions and reactive abilities](combat-phases-3-4.md) for updated timing, reactions, movement and remaining limitations.
+
 ## Playing an encounter
 
 Start a new encounter to load updated monster definitions. In manual control, open **Special attacks** in the action dropdown. Point at a creature for a single attack, aim a cone in its direction, or choose the center of a sphere. Emanations originate at the acting creature. The resource panel shows remaining uses and recharge status. Hover over a weapon to see its mixed attack sequence. For example, selecting the Abomination's Cleaver executes Cleaver, Cleaver and Crush.

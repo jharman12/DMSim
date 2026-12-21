@@ -1,5 +1,5 @@
 """Special actions share targeting, resource checks and resolution in both modes."""
-from engine import rules
+from engine import rules, tactics
 from engine.dice import rollSave, rollDice
 from engine.size_utils import get_actor_anchor_index, actor_to_actor_distance
 from engine.targeting import hex_calc_hexes
@@ -16,6 +16,22 @@ def area(actor, grid, spec, aim):
     if aim is None or not 0 <= aim < len(grid._coord_list):
         return []
     radius = spec.get('radius', 0) // 5
+    if shape == 'line':
+        if origin == aim:
+            return []
+        # Project hex centers onto the aimed ray in doubled-height coordinates.
+        from math import hypot, sqrt
+        ox, oy = grid._coord_list[origin]
+        ax, ay = grid._coord_list[aim]
+        dx, dy = (ax - ox) * sqrt(3), ay - oy
+        length = hypot(dx, dy)
+        cells = []
+        for i, (x, y) in enumerate(grid._coord_list):
+            x, y = (x - ox) * sqrt(3), y - oy
+            if (0 < x*dx + y*dy <= 2*radius*length
+                    and abs(x*dy - y*dx) <= length*spec.get('width', 5)/5):
+                cells.append(i)
+        return cells
     if shape == 'cone':
         return hex_calc_hexes(origin, aim, radius, grid) if aim != origin else []
     if grid.distanceCalc(origin, aim) * 5 > spec.get('range', 0):
@@ -37,6 +53,10 @@ def victims(actor, grid, spec, indices):
         if spec.get('enemiesOnly') and target in allies:
             continue
         if getattr(target, 'creatureType', '') in spec.get('exclude', []):
+            continue
+        if spec.get('targetType') and getattr(target, 'creatureType', '') != spec['targetType']:
+            continue
+        if spec.get('requiresGrapple') and not rules.held_by(target, actor):
             continue
         targets.append(target)
     return targets
@@ -109,6 +129,26 @@ def impact_points(actor, grid, spec, coord):
         yield grid._coord_list[i]
 
 
+def save_damage(target, parts, failed, half, ability):
+    traits = getattr(target, 'traits', ())
+    if half and ('Avoidance' in traits or (ability == 'Dexterity' and 'Evasion' in traits)):
+        if not failed:
+            return 0
+        return sum(rules.adjusted(target, parts, half=True).values())
+    return sum(rules.adjusted(target, parts, half=not failed).values()) if failed or half else 0
+
+
+def drain(actor, target, amount, grid, restore=True):
+    if not hasattr(target, 'undrainedHealth'):
+        target.undrainedHealth = target.maxHealth
+    target.maxHealth = max(0, target.maxHealth - amount)
+    target.health = min(target.health, target.maxHealth)
+    if not target.maxHealth:
+        target.alive = 0
+    if restore:
+        heal(actor, amount, grid)
+
+
 def resolve(actor, grid, name, coord):
     from engine.combat import takeDmg
     spec = actor.specialActions[name]
@@ -127,16 +167,31 @@ def resolve(actor, grid, name, coord):
         for target in targets:
             if not target.alive:
                 continue
-            failed = rollSave(target, spec['save'], spec['dc'], grid, magical=spec.get('magical', False))
+            # Preserve limited resistances for control, lethal effects and substantial damage.
+            damage = save_damage(target, parts, True, spec.get('half'), spec['save'])
+            resist = bool((spec.get('condition') and not rules.immune(target, spec['condition']))
+                          or spec.get('push') or target.health <= spec.get('execute', -1)
+                          or damage >= min(target.health, max(1, target.maxHealth // 8)))
+            failed = rollSave(target, spec['save'], spec['dc'], grid,
+                              magical=spec.get('magical', False), legendary=resist)
             if failed and target.health <= spec.get('execute', -1):
                 takeDmg(actor, target, target.health, grid)
             elif failed or spec.get('half'):
-                damage = sum(rules.adjusted(target, parts, half=not failed).values())
+                damage = save_damage(target, parts, failed, spec.get('half'), spec['save'])
                 if damage:
                     takeDmg(actor, target, damage, grid)
+                    if failed and spec.get('drain'):
+                        drain(actor, target, damage, grid, spec['drain'] == 'heal')
+            if failed and spec.get('splashRadius'):
+                for other in grid.party + grid.enemy:
+                    if (other.alive and other is not target and
+                            actor_to_actor_distance(target, other, grid) * 5 <= spec['splashRadius']):
+                        takeDmg(actor, other, sum(rules.adjusted(other, parts).values()), grid)
+            if failed and target.alive and spec.get('push'):
+                tactics.displace(actor, target, spec['push'], grid)
             effect = spec.get('condition' if failed else 'successCondition')
             if target.alive and effect:
-                rules.apply_condition(target, effect, grid)
+                rules.apply_condition(target, effect, grid, actor, spec)
     if actor.alive and 'replace' in spec:
         from engine.combat import weaponAttack
         weapon = next(w for w in actor.weaponList if w.name == spec['replace'])
@@ -148,17 +203,24 @@ def resolve(actor, grid, name, coord):
 
 
 def heal(actor, amount, grid):
-    if actor.alive and amount > 0:
+    if actor.alive and amount > 0 and not rules.has_effect_rule(actor, 'blockHealing'):
         restored = min(amount, actor.maxHealth - actor.health)
         actor.health += restored
         safe_log(f'{actor.name} regains {restored} HP', grid)
 
 
-def weapon_hit(actor, target, weapon, grid, critical, *, own_turn=True):
+def weapon_hit(actor, target, weapon, grid, critical, *, own_turn=True, advantage=False):
     """Resolve all components as a single hit for concentration and death saves."""
     from engine.combat import takeDmg
     parts = rules.weapon_parts(weapon, grid, critical)
     rider = getattr(weapon, 'onHit', None) or {}
+    if own_turn and getattr(actor, 'leaped', False) and rider.get('leap'):
+        rider = rider['leap']
+        actor.leaped = False
+    if advantage and rider.get('advantageDamage'):
+        parts.extend(rules.roll_parts(rider['advantageDamage'], grid, critical=critical))
+    if getattr(target, 'creatureType', '') in rider.get('exclude', ()):
+        rider = {}
     if rider.get('targetType') and getattr(target, 'creatureType', '') != rider['targetType']:
         rider = {}
     if rider.get('firstHit'):
@@ -177,21 +239,17 @@ def weapon_hit(actor, target, weapon, grid, critical, *, own_turn=True):
     elif rider.get('half'):
         parts.extend((v // 2, kind) for v, kind in extra)
     totals = rules.adjusted(target, parts, weapon=weapon)
-    damage = sum(totals.values())
+    damage = tactics.defend(target, sum(totals.values()), grid)
     if damage:
         takeDmg(actor, target, damage, grid)
     if not failed:
         return
+    if target.alive and rider.get('push'):
+        tactics.displace(actor, target, rider['push'], grid)
     if rider.get('executeOnKill') and target.health <= 0:
         target.alive = 0
     if rider.get('drain'):
-        if not hasattr(target, 'undrainedHealth'):
-            target.undrainedHealth = target.maxHealth
-        amount = totals.get(rider['drain'], 0)
-        target.maxHealth = max(0, target.maxHealth - amount)
-        if not target.maxHealth:
-            target.alive = 0
-        heal(actor, amount, grid)
+        drain(actor, target, min(damage, totals.get(rider['drain'], 0)), grid)
     if rider.get('heal'):
         heal(actor, sum(v for v, _ in rules.roll_parts(rider['heal'], grid)), grid)
     if rider.get('wound') and target.alive:
@@ -208,7 +266,7 @@ def weapon_hit(actor, target, weapon, grid, critical, *, own_turn=True):
         choices = rider['randomConditions']
         effect = choices[rollDice(1, len(choices), grid)[0] - 1]
     if target.alive and effect:
-        rules.apply_condition(target, effect, grid)
+        rules.apply_condition(target, effect, grid, actor, rider)
 
 
 def burst(actor, center, spec, grid):
@@ -221,6 +279,10 @@ def burst(actor, center, spec, grid):
 
 def delayed_hits(actor, grid):
     from engine.combat import takeDmg
+    for effect, (spec, _) in list(getattr(actor, 'effectRules', {}).items()):
+        if spec.get('ongoing') and actor.alive:
+            parts = rules.roll_parts(spec['ongoing'], grid)
+            takeDmg(actor.effectSources[effect], actor, sum(rules.adjusted(actor, parts).values()), grid)
     for center, spec in actor.delayedHits:
         if center.alive:
             burst(actor, center, spec, grid)

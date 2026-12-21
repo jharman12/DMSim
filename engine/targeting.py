@@ -89,6 +89,7 @@ def calcMoveHexes(actor, map_obj, type=None):
         return []
 
     from engine.rules import movement
+    from engine.tactics import allowed
     speed = int(movement(actor) / 5)
     limit = speed * 2 if type == 'dash' else speed
 
@@ -103,7 +104,7 @@ def calcMoveHexes(actor, map_obj, type=None):
         if cost[cur] >= limit:
             continue
         for nb in map_obj._neighbors_of(coords[cur]):
-            if nb not in cost and nb not in wall_idx_set:
+            if nb not in cost and nb not in wall_idx_set and allowed(actor, coords[nb], map_obj):
                 cost[nb] = cost[cur] + 1
                 queue.append(nb)
 

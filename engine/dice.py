@@ -71,17 +71,23 @@ def rollSave(actor, abilityType, dc, map_obj=None, *, magical=False, legendary=T
         roll = result[0] if result else r.randint(1, 20)
     else:
         roll = r.randint(1, 20)
-    if magical and getattr(actor, 'magicResistance', False):
-        roll = max(roll, rollDice(1, 20, map_obj, 'Magic Resistance', actor.name)[0])
+    effects = getattr(actor, 'timedEffects', {})
+    advantage = magical and getattr(actor, 'magicResistance', False)
+    disadvantage = abilityType == 'Dexterity' and ('Restrained' in effects or getattr(actor, 'restrained', []))
+    automatic = abilityType in ('Strength', 'Dexterity') and bool(
+        {'Paralyzed', 'Stunned', 'Petrified'} & effects.keys())
+    if not automatic and bool(advantage) != bool(disadvantage):
+        reason = 'Magic Resistance' if advantage else 'Restrained'
+        roll = (max if advantage else min)(roll, rollDice(1, 20, map_obj, reason, actor.name)[0])
     mod = down_round((actor.modDict[abilityType] - 10) / 2)
     if abilityType in getattr(actor, 'saveProficiencies', ()):
         mod += getattr(actor, 'proficiency', 0)
-    mod = getattr(actor, 'saveBonuses', {}).get(abilityType, mod)
+    mod = getattr(actor, 'saveBonuses', {}).get(abilityType, mod) - 2 * getattr(actor, 'exhaustion', 0)
     safe_log(
         f"\t{actor.name} {abilityType} save: \n\t\t{roll} + {mod} = {roll + mod}",
         map_obj,
     )
-    failed = roll + mod < dc
+    failed = automatic or roll + mod < dc
     if failed and legendary and getattr(actor, 'legRes', 0) > 0:
         actor.legRes -= 1
         safe_log(f'{actor.name} uses Legendary Resistance', map_obj)

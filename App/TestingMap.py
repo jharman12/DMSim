@@ -3518,7 +3518,7 @@ class TurnActionPanel(QWidget):
         self.bonus_action_dropdown.clear()
         b_names = [x.name for x in bonus_choices]
         if b_names:
-            self.bonus_action_dropdown.addHeader('Bonus spells')
+            self.bonus_action_dropdown.addHeader('Bonus actions')
             for spell_name, data in spells.items():
                 if spell_name in b_names:
                     self.bonus_action_dropdown.addItemToGroup(spell_name, data=_spell_dict(spells[spell_name]))
@@ -4998,8 +4998,9 @@ class MapWidget(QMainWindow):
         if self.map_view.spellAreaType == 'special':
             from engine.special import targets_for
             grid = self.myEncounter.map
-            self.turnChoice.castCoord = self.map_view.special_aim
-            selected = targets_for(self.actor, grid, self.map_view.special_spec, self.turnChoice.castCoord)
+            choice = self._bonus_choice if self._targeting_bonus else self.turnChoice
+            choice.castCoord = self.map_view.special_aim
+            selected = targets_for(self.actor, grid, self.map_view.special_spec, choice.castCoord)
             targetsHit = [coords[get_actor_anchor_index(t, grid)] for t in selected]
         targetNames = [arrayCenters[coord].name for coord in targetsHit]
         targetString = ', '.join(targetNames) if targetNames else '(no actors hit — miss)'
@@ -5007,10 +5008,12 @@ class MapWidget(QMainWindow):
         if self._targeting_bonus:
             # Write targets onto the bonus action choice object
             if self._bonus_choice is not None:
+                if self._bonus_choice.type == 'bonus' and all_area_coords:
+                    self._bonus_choice.castCoord = all_area_coords[0]
                 self._bonus_choice.targets = targetsHit
                 self._bonus_choice.area_coords = all_area_coords
             self.turn_action_panel.bonus_targets_label.setText(targetString)
-            if not targetsHit:
+            if not targetsHit and getattr(self._bonus_choice, "type", None) != "bonus":
                 self.turn_action_panel.log("⚔️ No actors at bonus target location — action will miss.")
             self._set_target_mode(False)
         else:
@@ -5128,7 +5131,11 @@ class MapWidget(QMainWindow):
         self.map_view.spell_index = []
 
         spell_data = None
-        if action_name in actor.spells:
+        if action_name in getattr(actor, 'specialActions', {}):
+            self.map_view.spellAreaType = 'special'
+            self.map_view.special_spec = actor.specialActions[action_name]
+            self.map_view.special_aim = None
+        elif action_name in actor.spells:
             raw = actor.spells[action_name]
             spell_data = raw[1] if isinstance(raw, list) else raw
 
@@ -5160,6 +5167,12 @@ class MapWidget(QMainWindow):
         matches = [x for x in self.turnChoices if x.name == action_name
                    and getattr(x, 'action_type', 'action') == 'bonus_action']
         self._bonus_choice = matches[0] if matches else None
+        for spec in getattr(actor, 'bonuses', []):
+            if spec['name'] == action_name and spec['kind'] in ('charge', 'teleport'):
+                self.map_view.spellAreaType = 'single'
+                self.map_view.spellRange = int(spec.get('range', actor.speed * spec.get('speed', 1)) / 5)
+                self.map_view.spellDistance = 0
+                self.map_view.calcSpellLimit(self.map_view.spellRange)
 
     def _setup_target_params(self):
         """Configure spell/weapon area parameters on the map view for the current action."""
@@ -5337,7 +5350,9 @@ class MapWidget(QMainWindow):
             self._set_target_mode(False)
             # Snapshot actor position before the action so we can measure distance moved
             pre_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
-            self.controller.take_action(self.actor, self.turnChoice)
+            if self.controller.take_action(self.actor, self.turnChoice) is False:
+                self.turn_action_panel.log('Action unavailable. Check targets and remaining uses.')
+                return
             # Reduce speed by distance the actor moved during the action
             post_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
             if pre_index is not None and post_index is not None and pre_index != post_index:
@@ -5345,6 +5360,10 @@ class MapWidget(QMainWindow):
                 self.actor.speed = max(0, self.actor.speed - dist * 5)
             self.actor.hasAction = False
             self._action_used = True
+            if not self.actor.hasBonusAction:
+                self._bonus_action_used = True
+                self.turn_action_panel.bonus_take_turn_button.setEnabled(False)
+                self.turn_action_panel.bonus_action_dropdown.setEnabled(False)
             self.turn_action_panel.take_turn_button.setEnabled(False)
             self.turn_action_panel.action_dropdown.setEnabled(False)
             self.turn_action_panel.buildSpellSlots(self.actor)
@@ -5381,13 +5400,14 @@ class MapWidget(QMainWindow):
         if hexIndex is not None:
             currLocation = list(self.myEncounter.map.arrayCenters)[hexIndex]
             bonus_choice.moveCoord = currLocation
-        pre_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
-        self.controller.take_action(self.actor, bonus_choice)
-        post_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
-        if pre_index is not None and post_index is not None and pre_index != post_index:
-            dist = self.myEncounter.map.distanceCalc(post_index, pre_index)
-            self.actor.speed = max(0, self.actor.speed - dist * 5)
+        if self.controller.take_action(self.actor, bonus_choice) is False:
+            self.turn_action_panel.log('Bonus action unavailable. Check targets and remaining uses.')
+            return
         self.actor.hasBonusAction = False
+        if not self.actor.hasAction:
+            self._action_used = True
+            self.turn_action_panel.take_turn_button.setEnabled(False)
+            self.turn_action_panel.action_dropdown.setEnabled(False)
         self._bonus_action_used = True
         self._bonus_choice = None
         self.turn_action_panel.bonus_take_turn_button.setEnabled(False)

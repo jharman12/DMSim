@@ -1,6 +1,6 @@
 # Special abilities in the 47 imported monster records
 
-> This review describes the app before phases 1 and 2. See [Combat accuracy and special attacks](combat-phases-1-2.md) for current capabilities and remaining limitations.
+> This review describes the app before phases 1 and 2. See [Combat accuracy and special attacks](combat-phases-1-2.md) and [Combat conditions and reactive abilities](combat-phases-3-4.md) for current capabilities and remaining limitations.
 
 This is a review of automatic combat in DMSim. The Monster Editor shows the original stat block for manual reference. The simulator reads structured fields and never executes that text. The list below groups variants with the same mechanics. It covers signature abilities and combat effects. The shared limitations apply to every row, including ordinary spells.
 

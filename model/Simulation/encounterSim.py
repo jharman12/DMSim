@@ -15,7 +15,7 @@ if getattr(sys, 'frozen', False):
 sys.path.insert(0, dmSimPath)
 
 from engine.combat import begin_turn, legendary_responders, takeTurn, removeDeadActors
-from engine.rules import reset_resources
+from engine.rules import end_turn, reset_resources
 from engine.persistent import tick_persistent_spells
 from model.map import Map
 
@@ -129,9 +129,11 @@ class Encounter:
                     continue
                 can_act = begin_turn(actor, map)
                 removeDeadActors(map, sortedInitList)
-                if not can_act or not map.enemy or not map.party:
+                if not map.enemy or not map.party:
                     continue
-                takeTurn(actor, map)
+                if can_act:
+                    takeTurn(actor, map)
+                end_turn(actor, map)
                 removeDeadActors(map, sortedInitList)
                 for enemy in legendary_responders(actor, map):
                     enemy.takeLegAction(map)

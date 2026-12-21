@@ -206,9 +206,194 @@ class CombatRules(unittest.TestCase):
             for spec in record.get('specialActions', []):
                 with self.subTest(name=name, attack=spec['name']):
                     a, b, grid = arena(name)
+                    if spec.get('requiresGrapple'):
+                        rules.apply_condition(b, 'Restrained', grid, a, dict(escape=13, grapple=10))
                     self.assertTrue(special.resolve(a, grid, spec['name'], b._anchor_coord))
                     if spec.get('uses') == 1 or spec.get('recharge'):
                         self.assertFalse(rules.available(a, spec['name']))
+
+    def test_bonus_and_main_ai_match_manual(self):
+        for name in ('Scout Captain', 'Abomination', 'Prince Keleseth', 'Plague-Dog'):
+            with self.subTest(name=name):
+                a, b, grid = arena(name)
+                copy = deepcopy(grid)
+                copy.graphicsViewer = Mock()
+                manual, victim = copy.enemy[0], copy.party[0]
+                combat.begin_turn(a, grid)
+                combat.takeTurn(a, grid)
+                combat.begin_turn(manual, copy)
+                _, _, choices, best = combat.takeTurn(manual, copy, True)
+                bonus = next(c for c in choices if c.action_type == 'bonus_action')
+                self.assertEqual(best.action_type, 'action')
+                if name == 'Scout Captain':
+                    self.assertTrue(combat.doAction(manual, copy, bonus))
+                self.assertTrue(combat.doAction(manual, copy, best))
+                if name != 'Scout Captain':
+                    bonus.castCoord = victim._anchor_coord
+                    self.assertTrue(combat.doAction(manual, copy, bonus))
+                self.assertFalse(combat.doAction(manual, copy, bonus))
+                self.assertFalse(combat.doAction(manual, copy, best))
+                self.assertFalse(a.hasBonusAction)
+                self.assertEqual((b.health, b.maxHealth, b.timedEffects),
+                                 (victim.health, victim.maxHealth, victim.timedEffects))
+
+    def test_escape_immunity_and_source_release(self):
+        for name, attack in [('Crocodile', 'Bite'), ('Abomination', 'Crush')]:
+            a, b, grid = arena(name)
+            weapon = next(w for w in a.weaponList if w.name == attack)
+            special.weapon_hit(a, b, weapon, grid, False)
+            self.assertTrue(rules.held_by(b, a))
+            self.assertEqual(rules.movement(b), 0)
+            grid.graphicsViewer = Mock()
+            combat.begin_turn(b, grid)
+            escape = next(c for c in combat.takeTurn(b, grid, True)[2] if c.type == 'break_free')
+            with patch('engine.combat.rollDice', return_value=[20]):
+                self.assertTrue(combat.doAction(b, grid, escape))
+            self.assertFalse(rules.held_by(b, a))
+            special.weapon_hit(a, b, weapon, grid, False)
+            combat.takeDmg(b, a, 1000, grid)
+            self.assertEqual(rules.movement(b), b.speed)
+            b.conditionImmunities.add('Grappled')
+            rules.apply_condition(b, 'Restrained', grid, a, weapon.onHit)
+            self.assertFalse(rules.held_by(b, a))
+
+    def test_forced_motion_fear_and_opportunity(self):
+        from engine import tactics
+        from engine.size_utils import actor_to_actor_distance
+        a, b, grid = arena('Prince Valanar')
+        start = b._anchor_coord
+        tactics.displace(a, b, 5, grid)
+        self.assertEqual(actor_to_actor_distance(a, b, grid), 2)
+        self.assertEqual(a.reaction, 1)
+        rules.apply_condition(b, 'Frightened', grid, a)
+        self.assertFalse(grid.moveActor(b, start))
+        grid.walls = {start}
+        tactics.displace(a, b, -5, grid)
+        self.assertNotEqual(b._anchor_coord, start)
+        grid.walls.clear()
+        tactics.displace(a, b, -5, grid)
+        self.assertEqual(b._anchor_coord, start)
+        dest = next(grid._coord_list[i] for i in grid.neighbors(start)
+                    if grid.distanceCalc(get_actor_anchor_index(a, grid), i) == 2)
+        self.assertTrue(grid.moveActor(b, dest))
+        self.assertEqual(a.reaction, 0)
+        self.assertLess(b.health, 1000)
+
+    def test_reactions_and_refresh(self):
+        from engine import tactics
+        for name in ['Knight', 'Death Knight', 'Warrior Commander', 'Goblin Hexer']:
+            a, b, grid = arena('Wolf', name)
+            b.ac = 12
+            self.assertFalse(tactics.attack(a, b, grid, 11, True)[0])
+            self.assertEqual(b.reaction, 0)
+            grid.graphicsViewer = Mock()
+            combat.takeTurn(b, grid, True)
+            self.assertEqual(b.reaction, 0)
+            self.assertTrue(tactics.attack(a, b, grid, 11, True)[0])
+            combat.begin_turn(b, grid)
+            self.assertEqual(b.reaction, 1)
+        a, b, grid = arena('Goblin', 'Jaina Proudmoore')
+        self.assertTrue(tactics.counterspell(a, grid))
+        self.assertEqual(rules.movement(a), 0)
+        self.assertFalse(tactics.counterspell(a, grid))
+
+    def test_repeat_save_and_advantage_cancel(self):
+        from engine import tactics
+        a, b, grid = arena('Ghoul')
+        special.weapon_hit(a, b, a.weaponList[1], grid, False)
+        self.assertFalse(combat.begin_turn(b, grid))
+        roller = Mock(return_value=[10, 18])
+        self.assertEqual(tactics.attack(a, b, grid, 0, True, roller), (True, True, True))
+        rules.apply_condition(a, 'Blinded', grid, b)
+        tactics.attack(a, b, grid, 0, True, roller)
+        self.assertEqual(roller.call_args.args[0], 1)
+        dice.set_roll_provider(lambda n, sides, *args: [20] * n)
+        rules.end_turn(b, grid)
+        self.assertNotIn('Paralyzed', b.timedEffects)
+
+    def test_legendary_costs_and_once_per_turn(self):
+        for name, action, cost in [('Adult Silver Dragon', 'Wing Attack', 2),
+                                   ('Jaina Proudmoore', 'Frost Nova', 1)]:
+            a, b, grid = arena(name)
+            combat.begin_turn(a, grid)
+            self.assertNotIn(a, list(combat.legendary_responders(a, grid)))
+            self.assertIn(a, list(combat.legendary_responders(b, grid)))
+            a.takeLegAction(grid)
+            self.assertEqual(a.legActions, a.maxLegActions - cost)
+            self.assertIn(action, a.legendaryUsed)
+            hp = b.health
+            a.takeLegAction(grid)
+            if name == 'Jaina Proudmoore':
+                self.assertEqual(a.tempHP, 30)
+                self.assertEqual(hp, b.health)
+            combat.begin_turn(a, grid)
+            self.assertFalse(a.legendaryUsed)
+            self.assertEqual(a.legActions, a.maxLegActions)
+
+    def test_source_expiry_infection_and_reset(self):
+        a, b, grid = arena('Jaina Proudmoore')
+        combat.begin_turn(a, grid)
+        self.assertTrue(special.resolve(a, grid, 'Ice Prison', b._anchor_coord))
+        rules.end_turn(a, grid)
+        self.assertFalse(combat.begin_turn(b, grid))
+        combat.begin_turn(a, grid)
+        self.assertIn('Petrified', b.timedEffects)
+        rules.end_turn(a, grid)
+        self.assertNotIn('Petrified', b.timedEffects)
+
+        a, b, grid = arena('Rotface')
+        self.assertTrue(special.resolve(a, grid, 'Mutated Infection', b._anchor_coord))
+        self.assertTrue(combat.begin_turn(b, grid))
+        self.assertEqual(b.health, 994)
+        combat.takeHealing(a, b, 5, grid)
+        self.assertEqual(b.health, 994)
+        rules.reset_resources(b)
+        special.heal(b, 5, grid)
+        self.assertEqual(b.health, 999)
+        self.assertFalse(b.effectRules)
+
+    def test_limited_reaction_and_resistance_priorities(self):
+        from engine import tactics
+        a, b, grid = arena('Wolf', 'Foreman Rhahk’Zor')
+        self.assertEqual(tactics.defend(b, 8, grid), 6)
+        combat.begin_turn(b, grid)
+        self.assertEqual(tactics.defend(b, 8, grid), 8)
+        rules.reset_resources(b)
+        self.assertEqual(tactics.defend(b, 8, grid), 6)
+
+        a, b, grid = arena('Hell Hound', 'Death Knight')
+        b.legRes = 1
+        self.assertTrue(special.resolve(a, grid, 'Fire Breath', b._anchor_coord))
+        self.assertEqual(b.legRes, 1)
+        a.specialActions['Fire Breath']['condition'] = 'Stunned'
+        a.cooldowns.clear()
+        self.assertTrue(special.resolve(a, grid, 'Fire Breath', b._anchor_coord))
+        self.assertEqual(b.legRes, 0)
+        self.assertNotIn('Stunned', b.timedEffects)
+
+    def test_redirect_and_defile(self):
+        from engine import tactics
+        a, b, grid = arena('Wolf', 'Gilnid')
+        ally = createMonsterList(['Goblin'], DATA)[0]
+        pos = b._anchor_coord
+        dest = next(grid._coord_list[i] for i in grid.neighbors(pos)
+                    if not grid.arrayCenters[grid._coord_list[i]])
+        grid.party.append(ally)
+        grid.arrayCenters[dest] = ally
+        ally._anchor_coord = dest
+        self.assertIs(tactics.redirect(b, grid), ally)
+        self.assertIs(grid.arrayCenters[pos], ally)
+        self.assertIs(grid.arrayCenters[dest], b)
+        self.assertIs(tactics.redirect(b, grid), b)
+
+        a, b, grid = arena('Lich King Arthas')
+        self.assertTrue(tactics.counterspell(b, grid))
+        rules.end_turn(b, grid)
+        self.assertEqual(b.health, 1000)
+        combat.begin_turn(b, grid)
+        rules.end_turn(b, grid)
+        self.assertEqual(b.health, 998)
+        self.assertNotIn('Defile', b.timedEffects)
 
     def test_invalid_resource_metadata_is_rejected(self):
         a, _, _ = arena('Spy Master')
