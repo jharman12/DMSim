@@ -299,6 +299,12 @@ class TurnActionPanel(QWidget):
         # Clear existing widgets
         self.clearLayout(self.spell_slot_layout)
         self.spell_slot_widgets.clear()
+        manual = sorted(getattr(actor, "manual_spells", ()))
+        if manual:
+            label = QLabel("Manual or partial\n" + ", ".join(manual))
+            label.setWordWrap(True)
+            label.setTextFormat(Qt.PlainText)
+            self.spell_slot_layout.addWidget(label)
 
         if getattr(actor, 'is_player', False):
             # --- Player: show spell slots by level ---
@@ -486,7 +492,7 @@ class TurnActionPanel(QWidget):
         self.enable_bonus(self._has_bonus)
         self.bonus_targets_label.clear()
         if b_names:
-            self.bonus_action_dropdown.addHeader('Bonus spells')
+            self.bonus_action_dropdown.addHeader('Bonus actions')
             for spell_name, data in spells.items():
                 if spell_name in b_names:
                     self.bonus_action_dropdown.addItemToGroup(spell_name, data=_spell_dict(spells[spell_name]))

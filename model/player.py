@@ -24,7 +24,7 @@ from model.actor import Actor
 class Player(Actor):
     is_player = True
 
-    def __init__(self, name, lvl, ac, health, modDict, turnFactors, weaponList, type, Image=False, known_spells=None, size='Medium'):
+    def __init__(self, name, lvl, ac, health, modDict, turnFactors, weaponList, type, Image=False, known_spells=None, size='Medium', record=None):
         self.name = name
         
         # Support multiclassing: type can be either a string (single class) or dict (multiclass)
@@ -52,6 +52,7 @@ class Player(Actor):
             turnFactors[key] = float(turnFactors[key])
         self.turnFactors = turnFactors
         self.size = size  # D&D 5e size category string ('Medium', 'Large', 'Huge', 'Gargantuan', etc.)
+        self.separate_pact = bool(record and record.get('schema_version',1)>=2)
         self.defineSpellSlots()
         # Optional known spells filter (backward compatible when None)
         self.known_spells = set(known_spells) if known_spells else None
@@ -117,6 +118,9 @@ class Player(Actor):
                 continue
             if spellList[spell]['lvl'] <= self.highestSpell and canCast:
                 self.spells[spell] = spellList[spell]
+        if record and record.get('schema_version', 1) >= 2:
+            from model.character_builder import resolve
+            resolve(self, record, spellList)
         self.possibleActions = {}
         dmgTypes = ['Acid', 'Bludgeoning', 'Cold', 'Fire', 'Force', 'Lightning', 'Necrotic', 'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder']
         conditionsList = ['Blinded','Charmed','Deafened', 'Frightened','Grappled','Incapacitated','Invisible','Paralyzed','Petrified','Poisoned','Prone','Restrained', 'Stunned','Unconscious','Exhausted']
@@ -210,7 +214,7 @@ class Player(Actor):
             dice = int(re.findall(r'\d+',weap.diceType)[0])
             diceCount = weap.diceCount
             
-            avgDmg +=  attackTimes * (0.5 + weap.dmgMod + diceCount * dice / 2 )
+            avgDmg +=  attackTimes * (weap.dmgMod + diceCount * (dice + 1) / 2 )
             match weap.attackType:
                 case 'Ranged':
                     if avgDmg >= rangedMaxDmg:
@@ -233,7 +237,7 @@ class Player(Actor):
         totalDmg = sum([x[0] for x in moreInfo])
         optimalRange = 0
         for info in moreInfo:
-            rangeFactor = (info[0]/totalDmg)*info[1]
+            rangeFactor = (info[0]/totalDmg)*info[1] if totalDmg else 0
             optimalRange += rangeFactor
         self.optRange = int(optimalRange/5)
 
@@ -250,31 +254,22 @@ class Player(Actor):
 
             also used in Encounter to reset fights
         '''
-        fullCaster = ['Druid','Cleric','Sorcerer','Wizard', 'Bard','Warlock'] # dont know if warlock should be here
+        fullCaster = ['Druid','Cleric','Sorcerer','Wizard', 'Bard']
+        if not getattr(self,'separate_pact',False):
+            fullCaster.append('Warlock')
         halfCaster = ['Ranger','Paladin', 'Artificer']
         
-        # Calculate effective caster level for multiclassing
-        casterLevel = 0
-        for className, classLevel in self.classes.items():
-            if className in fullCaster:
-                casterLevel += classLevel
-            elif className in halfCaster:
-                casterLevel += classLevel // 2  # Half casters contribute half their levels
-        
-        # Determine twoAttacks based on martial classes
-        self.twoAttacks = 1
-        # Check if any martial class is level 5+
-        martialClasses = ['Fighter', 'Ranger', 'Paladin', 'Barbarian', 'Monk', 'Rogue']
-        hasExtraAttack = any(self.getClassLevel(c) >= 5 for c in martialClasses)
-        allFullCasters = all(c in fullCaster for c in self.classes.keys())
-        
-        if allFullCasters or (not hasExtraAttack and self.lvl <= 4):
-            self.twoAttacks = 0
-        
-        self.deathSaves = {'pass': [], 'fail': []}
-        self.alive = 1
-        self.status = []
-        
+        # 2024 half casters round up. Apply the slot table exactly once.
+        casterLevel = sum(
+            level if name in fullCaster else (level + 1) // 2 if name in halfCaster else 0
+            for name, level in self.classes.items()
+        )
+        # Existing consumers expect a count of attacks *after* the first one.
+        fighter = self.getClassLevel("Fighter")
+        extra = any(self.getClassLevel(c) >= 5 for c in
+                    ("Fighter", "Ranger", "Paladin", "Barbarian", "Monk"))
+        self.twoAttacks = int(extra) + int(fighter >= 11) + int(fighter >= 20)
+
         lvl = casterLevel  # Use caster level for spell slots
         self.spellSlots = {
             '0':99999,
@@ -289,38 +284,7 @@ class Player(Actor):
             '9':0
         }
         
-        # Determine if character has any half-caster or full-caster levels
-        hasHalfCaster = any(c in halfCaster for c in self.classes.keys())
-        hasFullCaster = any(c in fullCaster for c in self.classes.keys())
-        
-        # If character has only half-caster levels (no full caster), use half-caster progression
-        # Otherwise, use full caster progression based on combined caster level
-        if hasHalfCaster and not hasFullCaster:
-            # Pure half-caster or multi-half-caster progression
-            if lvl >= 2:
-                self.spellSlots['1'] = 2
-            if lvl >= 3:
-                self.spellSlots['1'] = 3
-            if lvl >= 5:
-                self.spellSlots['1'] = 4
-                self.spellSlots['2'] = 2
-            if lvl >= 7:
-                self.spellSlots['2'] = 3
-            if lvl >= 9:
-                self.spellSlots['3'] = 2
-            if lvl >= 11:
-                self.spellSlots['3'] = 3
-            if lvl >= 13:
-                self.spellSlots['4'] = 1
-            if lvl >= 15:
-                self.spellSlots['4'] = 2
-            if lvl >= 17:
-                self.spellSlots['4'] = 3
-                self.spellSlots['5'] = 1
-            if lvl >= 19:
-                self.spellSlots['5'] = 2
-        elif hasFullCaster or casterLevel > 0:
-            # Full caster progression (or mix of full and half casters)
+        if casterLevel:
             if lvl >= 1:
                 self.spellSlots['1'] = 2
             if lvl >= 2:
@@ -361,57 +325,39 @@ class Player(Actor):
         self.initialTotalSlots = sum(self.spellSlots.values())
         
         
-        self.maxSpellSlots = {}
-        for level in self.spellSlots:
-            
-            self.maxSpellSlots[level] = self.spellSlots[level]
-        
-        self.highestSpell = 0
-        for index in range(len(list(self.spellSlots))):
-            if self.spellSlots[list(self.spellSlots)[index]] > 0:
-                if index +1 >= self.highestSpell:
-                    self.highestSpell = index +1
+        self.maxSpellSlots = self.spellSlots.copy()
+        self.highestSpell = max(int(k) for k, count in self.spellSlots.items() if count)
 
-   
-    def classMeleeDmg(self, hits, dmg):
-        fullCaster = ['Druid','Cleric','Sorcerer','Wizard', 'Bard','Warlock'] # dont know if warlock should be here
-        # Check if character is ONLY full casters (no martial classes)
-        onlyFullCasters = all(c in fullCaster for c in self.classes.keys())
-        if sum(hits) == 0 or onlyFullCasters:
-            return 0
-        oncePerTurn = 1
-        startDmg = dmg
+    def classMeleeDmg(self, hits, dmg, *, map_obj=None, melee=True):
+        """Return only extra dice. The caller has already rolled base damage."""
+        bonus = 0
         for hit in hits:
-            if hits == 2:
-                crit = 2
-            else:
-                crit = 1
-            # Ranger Hunter's Mark - check Ranger level specifically
-            rangerLevel = self.getClassLevel('Ranger')
-            if rangerLevel > 0 and oncePerTurn:
-                if rangerLevel >= 11:
-                    dmg += sum(rollDice(2*crit, 8))
-                elif rangerLevel >= 3:
-                    dmg += sum(rollDice(1*crit, 8))
-                oncePerTurn = 0
-            
-            # Paladin Divine Smite - check Paladin level specifically
-            paladinLevel = self.getClassLevel('Paladin')
-            if paladinLevel >= 2:
-                highestSpell = 0
-                for index in range(len(list(self.spellSlots))):
-                    if self.spellSlots[list(self.spellSlots)[index]] > 0:
-                        if index +1 >= highestSpell:
-                            highestSpell = index +1
-                dmg += sum(rollDice(crit*(highestSpell+1), 8))
-        return dmg
-    
+            if not hit:
+                continue
+            multiplier = 2 if hit == 2 else 1
+            ranger = self.getClassLevel("Ranger")
+            # Preserve the simulator's legacy Ranger damage approximation.
+            if ranger >= 3 and not getattr(self, "_ranger_used", False) and not any(
+                    k.startswith(('demon_hunter.','hunter.')) for k in getattr(self, 'builds', {})):
+                self._ranger_used = True
+                bonus += sum(rollDice((2 if ranger >= 11 else 1) * multiplier, 8, map_obj))
+            # Auto-smite on an eligible melee hit, once with a real slot.
+            if (melee and self.getClassLevel("Paladin") >= 2 and self.hasBonusAction
+                    and not any(k.startswith('death_knight.') for k in getattr(self, 'builds', {}))
+                    and not getattr(self, "_slot_spent", False)):
+                level = max((int(k) for k, n in self.spellSlots.items() if n > 0), default=0)
+                if level:
+                    self.spellSlots[str(level)] -= 1
+                    self.hasBonusAction = False
+                    self._slot_spent = True
+                    bonus += sum(rollDice((level + 1) * multiplier, 8, map_obj))
+        return bonus
 
 
 def createPartyList(nameList, path):
     """Load newChars.json and create Player instances for each name in nameList."""
     try:
-        with open(path + "newChars.json", "r") as file:
+        with open(path + "newChars.json", "r", encoding='utf-8') as file:
             data = json.load(file)
             characters = data#.get("characters", {})
     except FileNotFoundError:
@@ -441,7 +387,8 @@ def createPartyList(nameList, path):
                                            
                                            for weapon in characters[name]['weapons']], 
                         type = characters[name]['class'],
-                        Image= characters[name]['image'],
+                        Image= characters[name].get('image', ''),
+                        record=characters[name],
                         known_spells=characters[name].get('known_spells'),
                         size=characters[name].get('size', 'Medium'))
                         

@@ -176,8 +176,16 @@ class SimController(QObject):
         if dist is None or dist * 5 > actor.speed:
             return 0, calcMoveHexes(actor, map_obj)
         if map_obj.moveActor(actor, coord) is False:
-            return 0, calcMoveHexes(actor, map_obj)
-        actor.speed -= dist * 5
+            # A reaction or a trap may have interrupted a valid walk.
+            dest_hex_index = get_actor_anchor_index(actor, map_obj)
+            if dest_hex_index is None or dest_hex_index == orig_index:
+                return 0, calcMoveHexes(actor, map_obj)
+        dist = map_obj.movement_cost(actor, orig_index, dest_hex_index)
+        from engine.features import effect
+        frozen = effect(actor, "Freezing Trap")
+        if frozen:
+            frozen.value = max(0, frozen.value - dist * 5)
+        actor.speed = max(0, actor.speed - dist * 5)
         new_move_hexes = calcMoveHexes(actor, map_obj)
         self.actor_moved.emit(actor, dest_hex_index, actor.speed)
         return dist, new_move_hexes
@@ -198,7 +206,7 @@ class SimController(QObject):
 
         self._install_roll_provider(actor)
         try:
-            doAction(actor, map_obj, turn_choice)
+            success = doAction(actor, map_obj, turn_choice)
             self._encounter.removeDeadActors()
         finally:
             self._clear_roll_provider()
@@ -221,6 +229,8 @@ class SimController(QObject):
         for ps_id, ps in spells_before.items():
             if ps_id not in spells_after:
                 self.persistent_spell_ended.emit(ps)
+
+        return success
 
     def end_turn(self, actor):
         """

@@ -14,9 +14,10 @@ if getattr(sys, 'frozen', False):
     import app_paths as _ap
     dmSimPath = str(_ap.APP_ROOT)
 sys.path.insert(0, dmSimPath)
-from engine.combat import takeTurn, removeDeadActors
-from engine.dice import rollSave
-from engine.persistent import apply_zone_to_actor, tick_persistent_spells
+from engine import companions
+from engine.martial import initiative
+from engine.combat import takeTurn, reset_actor, begin_turn, finish_turn
+from engine.persistent import tick_persistent_spells
 from engine.utils import dprint
 from model.map import Map
 
@@ -28,25 +29,12 @@ class interactiveEncounter:
         self.mapImage = mapImage
         self.enemy2List = [enemy for enemy in enemyList]
         self.party2List = [party for party in partyList] + [npc for npc in npcList]
+        companions.attach(self.party2List)
+        companions.attach(self.enemy2List)
         self.totalList = self.enemy2List+self.party2List
         self._assign_actor_ids()
         for actor in self.totalList:
-            actor.health = actor.maxHealth
-            actor.defineSpellSlots()
-            actor.legRes = actor.maxLegRes
-            actor.legActions = actor.maxLegActions
-            actor.cc = []
-            actor.restrained = []
-            actor.concentration_spell = None  # no active concentration on encounter start
-            actor.active_conditions = set()   # display-only condition tracking
-            # Ensure every actor has maxSpeed so end_turn can restore it correctly.
-            if not hasattr(actor, 'maxSpeed'):
-                actor.maxSpeed = actor.speed
-            actor.hasAction = True
-            actor.hasBonusAction = True
-            # Reset damage dealt counter for player actors.
-            if getattr(actor, 'is_player', False):
-                actor._damage_dealt = 0
+            reset_actor(actor)
             # Snapshot monster spell use counts so the GUI can show max checkboxes correctly.
             if not getattr(actor, 'is_player', False):
                 actor._spell_max_uses = {
@@ -97,7 +85,10 @@ class interactiveEncounter:
         partyList = self.party2List
         enemyList = self.enemy2List
         self.map = Map(self.numHexes, partyList, enemyList, graphicsViewer=graphicsViewer)
-        initList = {x:(r.randint(1,20) + x.initMod) for x in self.totalList}
+        from engine.hero_classes import ready
+        for actor in self.totalList:
+            ready(actor,self.map)
+        initList = {x:(r.randint(1,20) + initiative(x)) for x in self.totalList}
         self.sortedInitList = dict(sorted(initList.items(), key = lambda x:x[1], reverse=True))
         self.curTurn = 0
         self._turn_removed = False
@@ -109,6 +100,9 @@ class interactiveEncounter:
             self.interactive_actors = {a.name for a in self.party2List}
 
     def nextTurn(self):
+        # An action can remove its user before initiative advances.
+        if self.sortedInitList and not getattr(self, "_turn_removed", False):
+            finish_turn(list(self.sortedInitList)[self.curTurn], self.map)
         self.removeDeadActors()
         if not self.sortedInitList:
             return
@@ -158,81 +152,21 @@ class interactiveEncounter:
             actor = list(self.sortedInitList)[self.curTurn]
             self.map.combatLog('Current Turn:' + str(self.curTurn) + '\n\t' + actor.name)
 
-            # Reset per-turn action economy
-            actor.hasAction = True
-            actor.hasBonusAction = True
-
-            for healthCheck in list(self.sortedInitList.keys()):
-                dprint('\t\t', healthCheck.name, healthCheck.health)
-
-            # --- Persistent zone effects at start of turn ---
-            actor_died = False
-            for ps in list(self.map.persistent_spells):
-                apply_zone_to_actor(ps, actor, self.map)
-                self.removeDeadActors()
-                if actor not in self.map.party and actor not in self.map.enemy:
-                    actor_died = True
-                    break
-
-            if actor_died:
-                if not self.sortedInitList:
-                    return None
-                self.nextTurn()
-                continue
-
-            # --- Log restrained status ---
-            if getattr(actor, 'restrained', []):
-                self.map.combatLog(f'\t{actor.name} is Restrained (speed 0; can try to break free)')
-
-            # --- Crowd-control check ---
-            if actor.legRes >= 1 and len(actor.cc) > 0:
-                actor.legRes -= 1
-                actor.cc = []
-                self.nextTurn()
-                continue
-
-            if len(actor.cc) > 0:
-                zone_applied = len(actor.cc) > 3 and actor.cc[3] is True
-                if zone_applied:
-                    self.map.combatLog('\t' + actor.name + ' is incapacitated by the zone effect.')
-                    actor.cc = []
-                    self.nextTurn()
-                    continue
-                self.map.combatLog('\t' + actor.name + ' is cc\'ed. Rolling Save')
-                rollSave(actor, actor.cc[1][0], actor.cc[2])
-                actor.cc = []
-                self.nextTurn()
-                continue
-
-            # --- Actor takes their turn ---
-            if actor in self.map.enemy:
-                if len(self.map.party) == 0:
-                    return None
-                is_interactive = actor.name in getattr(self, 'interactive_actors', set())
-                if is_interactive:
-                    turn = takeTurn(actor, self.map, interactive=True)
-                    if turn is None:
-                        self.nextTurn()
-                        continue
+            can_act = begin_turn(actor, self.map)
+            self.removeDeadActors()
+            if not self.map.enemy or not self.map.party:
+                return None
+            if can_act:
+                manual = actor.name in getattr(self, 'interactive_actors', set())
+                turn = takeTurn(actor, self.map, interactive=manual)
+                if turn is not None:
                     return turn
-                else:
-                    takeTurn(actor, self.map, interactive=False)
-                    self.nextTurn()
-                    continue
-            else:
-                if len(self.map.enemy) == 0:
-                    return None
-                is_interactive = actor.name in getattr(self, 'interactive_actors', set())
-                if is_interactive:
-                    turn = takeTurn(actor, self.map, interactive=True)
-                    if turn is None:
-                        self.nextTurn()
-                        continue
-                    return turn
-                else:
-                    takeTurn(actor, self.map, interactive=False)
-                    self.nextTurn()
-                    continue
+            if actor in self.map.party and not getattr(actor, "owner", None):
+                for enemy in list(self.map.enemy):
+                    if enemy.legActions and self.map.party:
+                        enemy.takeLegAction(self.map)
+                        self.removeDeadActors()
+            self.nextTurn()
 
         dprint("calcTurn: hit max auto-step limit — returning None")
         return None
@@ -240,6 +174,7 @@ class interactiveEncounter:
     def removeDeadActors(self):
         map = self.map
         totalList = map.party + map.enemy
+        companions.dismiss_orphans(totalList)
         deadActors = [actor for actor in totalList if not actor.alive]
         if len(deadActors) >= 1:
             order = list(self.sortedInitList)

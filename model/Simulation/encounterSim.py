@@ -14,7 +14,10 @@ if getattr(sys, 'frozen', False):
     dmSimPath = str(_ap.APP_ROOT)
 sys.path.insert(0, dmSimPath)
 
-from engine.combat import takeTurn, removeDeadActors
+from engine import companions
+from engine.martial import initiative
+from engine.combat import takeTurn, removeDeadActors, reset_actor, begin_turn, finish_turn
+from engine.persistent import tick_persistent_spells
 from engine.dice import rollSave
 from model.map import Map
 
@@ -30,6 +33,14 @@ class Encounter:
         self.winners = []
         self.partyState = []
         self.combatStats = []
+        self.coverage = {}
+        for a in (prepared_map.party if prepared_map is not None else partyList + npcList):
+            notes = list(getattr(a,'coverage_notes',[]))
+            manual = sorted(getattr(a,'manual_spells',()))
+            if manual:
+                notes.append('Manual or partial spells: '+', '.join(manual))
+            if notes:
+                self.coverage[a.name] = ' '.join(notes)
         self._cancelled = cancelled
         self.max_rounds = max_rounds
         self.prepared = prepared_map is not None
@@ -55,14 +66,16 @@ class Encounter:
         party2List = partyList + npcList if grid is None else grid.party
         # Keep all actors for statistics even as the map removes casualties.
         partyList, npcList = list(partyList), list(npcList)
+        if grid is None:
+            companions.attach(party2List)
+            companions.attach(enemy2List)
         totalList = enemy2List+party2List
-        for actor in totalList:
-            actor.health = actor.maxHealth
-            actor.defineSpellSlots()
-            actor.legRes = actor.maxLegRes
-            actor.legActions = actor.maxLegActions
-            actor.cc = []
-        
+        for number, actor in enumerate(totalList):
+            if grid is None:
+                reset_actor(actor)
+            if not hasattr(actor, "actor_id"):
+                actor.actor_id = number
+
         # Run combat and get results
         survivors, turns, winner = self.combat2(enemyList=enemy2List, partyList=party2List, grid=grid)
         self.winners.append((survivors, turns, winner))
@@ -75,10 +88,12 @@ class Encounter:
             'any_deaths': False
         }
         
+        partyList = [a for a in partyList if not getattr(a, "owner", None)]
+        npcList = [a for a in npcList if not getattr(a, "owner", None)]
         for actor in partyList + npcList:
             is_alive = actor in party2List and actor.health > 0
             spell_slots_used = {}
-            for level, max_slots in actor.maxSpellSlots.items():
+            for level, max_slots in getattr(actor, "maxSpellSlots", {}).items():
                 current_slots = actor.spellSlots.get(level, 0)
                 spell_slots_used[level] = max_slots - current_slots
             
@@ -89,7 +104,7 @@ class Encounter:
                 'health_percent': (max(0, actor.health) / actor.maxHealth * 100) if actor.maxHealth > 0 else 0,
                 'is_alive': is_alive,
                 'spell_slots_used': spell_slots_used,
-                'spell_slots_remaining': dict(actor.spellSlots)
+                'spell_slots_remaining': dict(getattr(actor, "spellSlots", {}))
             })
             
             if not is_alive:
@@ -98,7 +113,7 @@ class Encounter:
         self.combatStats.append(combatStat)
         
         # Keep legacy tracking for compatibility
-        stateHealth = [[x.name, x.health, x.maxHealth, x.spellSlots] for x in partyList] + [[x.name, x.health, x.maxHealth, x.spellSlots] for x in npcList]
+        stateHealth = [[x.name, x.health, x.maxHealth, getattr(x, "spellSlots", {})] for x in partyList] + [[x.name, x.health, x.maxHealth, getattr(x, "spellSlots", {})] for x in npcList]
         for state in stateHealth:
             if state[1] < 0:
                 state[1] = 0
@@ -108,65 +123,37 @@ class Encounter:
     def combat2(self, enemyList, partyList, grid=None):
         map = grid if grid is not None else Map(20, partyList, enemyList)
         totalList = enemyList + partyList
-        initList = {x:(r.randint(1,20) + x.initMod) for x in totalList}
+        from engine.hero_classes import ready
+        if grid is None:
+            for actor in totalList:
+                ready(actor,map)
+        initList = {x:(r.randint(1,20) + initiative(x)) for x in totalList}
         sortedInitList = dict(sorted(initList.items(), key = lambda x:x[1], reverse=True))
         turn = 0
         while len(map.party) != 0 and len(map.enemy) != 0:
-            '''
-            combat order:
-                see if you have legRes and are cc'ed
-                    if yes to both, use legRes and not be cc'ed
-                if you are still cc'ed, spend turn trying to not be cc'ed
-                    either way skip turn
-            '''
             self._check_cancel()
             if turn >= self.max_rounds:
                 return [a.name for a in sortedInitList], turn, "Inconclusive"
             turn += 1
             for actor in list(sortedInitList):
                 self._check_cancel()
-                
-                #print('\t It is: '+actor.name+ ' turn w/ health = '+ str(actor.health) + '\n')
-                #time.sleep(10)
-                #for healthCheck in list(sortedInitList.keys()):
-                    #print('\t\t', healthCheck.name, healthCheck.health)
-                if actor not in sortedInitList: # you've already been removed
+                if not map.enemy or not map.party:
+                    break
+                if actor not in sortedInitList or not actor.alive:
                     continue
-                if not actor.alive:  # Skip if already dead
-                    continue
-                if actor.legRes >= 1 and len(actor.cc) > 0: # if cced and has legendary resistance... use it and continue
-                    actor.legRes = actor.legRes - 1
-                    ##print('\t Actor used Leg Res to not be cced : '+actor.name+ ' has  '+ str(actor.legRes) + ' more\n')
-                    actor.cc = []
-                elif len(actor.cc) > 0: # if actor cced then spend turn trying to save
-                    outcome = rollSave(actor, actor.cc[1][0], actor.cc[2]) 
-                    ##print('\t Actor cced, trying to save...either way no turn taken \n')
-                    if outcome: # if failed save... still cced
-                        continue
-                    else: # if passed save... no long cced
-                        actor.cc = []
-                        continue    
-                if actor in map.enemy: # if on enemy list your enemy is the party
-                    if len(map.party) == 0: # if enemies already down... skip turn
-                        
-                        continue
-                    takeTurn(actor, map)
-                    removeDeadActors(map, sortedInitList)
-                    
-                else: # if not on enemy list your enemy is enemyList
-                    if len(map.enemy) == 0: # if enemies already down... skip turn
-                        continue
+                can_act = begin_turn(actor, map)
+                removeDeadActors(map, sortedInitList)
+                if can_act and map.enemy and map.party:
                     takeTurn(actor, map, interactive=False)
                     removeDeadActors(map, sortedInitList)
-
-                    for enemy in map.enemy:
-                        if enemy.legActions >= 1 and len(map.party) != 0:
-                            #print('\t Legendary Action taken by: ' + enemy.name + '\n')
+                if actor in map.party and not getattr(actor, "owner", None):
+                    for enemy in list(map.enemy):
+                        if enemy.legActions and map.party:
                             enemy.takeLegAction(map)
                             removeDeadActors(map, sortedInitList)
-                
-            
-                
+                finish_turn(actor, map)
+            tick_persistent_spells(map)
+
         survivors = [x.name for x in list(sortedInitList.keys()) if x.health > 0]
         #print(survivors)
         if len(enemyList) == 0:
@@ -231,7 +218,7 @@ class Encounter:
             print(f"    Avg Final Health: {avg_final_health:.1f}/{character.maxHealth} ({avg_health_percent:.1f}%)")
             
             # Spell slot usage
-            if character.maxSpellSlots:
+            if getattr(character, "maxSpellSlots", None):
                 print(f"    Avg Spell Slots Used:")
                 for level in sorted(character.maxSpellSlots.keys()):
                     if level == '0' or character.maxSpellSlots[level] == 0:
@@ -246,7 +233,7 @@ class Encounter:
     def combat(self, enemyList, partyList):
         map = Map(15, partyList, enemyList)
         totalList = enemyList + partyList
-        initList = {x:(r.randint(1,20) + x.initMod) for x in totalList}
+        initList = {x:(r.randint(1,20) + initiative(x)) for x in totalList}
         sortedInitList = dict(sorted(initList.items(), key = lambda x:x[1], reverse=True))
         turn = 0
         while len(map.party) != 0 and len(map.enemy) != 0:
@@ -256,7 +243,7 @@ class Encounter:
                 if not actor.alive: # if actor down dont take turn
                     #print(actor.name, ' is down', actor.health)
                     #print(map.party)
-                    if actor in map.party:
+                    if actor in map.party and not getattr(actor, "owner", None):
                         #print(actor.name, 'rolling death saves')
                         actor.rollDeathSave()
                         fails, passes = sum(actor.deathSaves['fail']), sum(actor.deathSaves['pass'])

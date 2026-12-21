@@ -175,6 +175,71 @@ class SessionRestore(unittest.TestCase):
         self.assertEqual([call.args[1] for call in damage.call_args_list],
                          [grid.arrayCenters[target]] * 2)
 
+    def test_totem_point_placement_and_marker(self):
+        from App.map_feedback import hover_text
+        from engine import features
+        from engine.combat import available_actions
+        w, left, right = self.weapon_turn()
+        actor, panel = w.actor, w.turn_action_panel
+        actor.builds = {"shaman.restoration": 3}
+        actor.sheet_traits = {}
+        features.reset(actor)
+        w.turnChoices, w.turnChoice = available_actions(actor, w.myEncounter.map)
+        w.turnChoice = copy.copy(w.turnChoice)
+        panel.update_turn_panel(actor, w.turnChoices, w.turnChoice)
+        panel.pages.setCurrentIndex(1)
+        panel.bonus_action_dropdown.setCurrentText("Wind Rush Totem")
+        grid = w.myEncounter.map
+        empty = next(i for i in grid.neighbors(w.turnChoice.currCoord) if i not in (left,right))
+        self.assertIn("Valid target", hover_text(w.map_view, empty))
+        w.updateTargets([empty])
+        w.bonusTurnButton()
+        self.app.processEvents()
+        self.assertIn("Wind Rush Totem", hover_text(w.map_view, empty))
+        self.assertEqual(actor.totem.coord, grid._coord_list[empty])
+        self.assertEqual(grid.arrayCenters[actor.totem.coord], '')
+
+    def test_feature_target_budget_and_undo(self):
+        from engine import features
+        from engine.combat import available_actions
+        w, left, _ = self.weapon_turn()
+        actor, panel = w.actor, w.turn_action_panel
+        actor.builds = {"death_knight.blood": 5}
+        actor.sheet_traits = {}
+        actor.modDict["Charisma"] = 16
+        features.reset(actor)
+        actor.manual_spells = {"Needs adjudication"}
+        w.turnChoices, w.turnChoice = available_actions(actor, w.myEncounter.map)
+        w.turnChoice = copy.copy(w.turnChoice)
+        panel.update_turn_panel(actor, w.turnChoices, w.turnChoice)
+        panel.buildSpellSlots(actor)
+        self.assertIn("Death Coil 4/4", panel.status.details.text())
+        self.assertIn("temp", panel.status.hp.text())
+        self.assertIn("Needs adjudication", panel.spell_slot_layout.itemAt(0).widget().text())
+        actor.health -= 5
+        panel.pages.setCurrentIndex(1)
+        panel.bonus_action_dropdown.setCurrentText("Death Coil heal 1d8")
+        self.assertEqual(w.map_view.spellRange, 12)
+        w.updateTargets([left])
+        self.assertFalse(w._bonus_choice.targets)
+        w.bonusTurnButton()
+        self.assertTrue(actor.hasBonusAction)
+        self.assertEqual(actor.resources["Death Coil"], 4)
+        w.updateTargets([w.map_view.getCurActorHexIndex()])
+        self.assertEqual(panel.bonus_targets_label.text(), actor.name)
+        before = actor.health
+        w.saveTurnSnapshot()
+        w.bonusTurnButton()
+        self.assertGreater(actor.health, before)
+        self.assertFalse(actor.hasBonusAction)
+        self.assertTrue(actor.hasAction)
+        self.assertIn("Death Coil 3/4", panel.status.details.text())
+        self.assertFalse(panel.bonus_take_turn_button.isEnabled())
+        w.undoTurn()
+        self.assertEqual(w.actor.health, before)
+        self.assertTrue(w.actor.hasBonusAction)
+        self.assertIn("Death Coil 4/4", panel.status.details.text())
+
     def test_bonus_tab_resume_and_resources(self):
         from engine.combat import myAction
         w, left, right = self.weapon_turn()

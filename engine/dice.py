@@ -72,11 +72,34 @@ def rollSave(actor, abilityType, dc, map_obj=None):
     else:
         roll = r.randint(1, 20)
     mod = down_round((actor.modDict[abilityType] - 10) / 2)
+    if abilityType in getattr(actor, 'sheet_traits', {}).get('saves', ()):
+        mod += actor.proficiency
+    from engine.features import effect
+    if effect(actor,'Bless'):
+        mod += sum(rollDice(1,4,map_obj))
+    curse = effect(actor, 'Unholy curse')
+    pain = effect(actor,'Aura of Pain')
+    if pain:
+        mod -= sum(rollDice(1,4,map_obj))
+        actor.effects.remove(pain)
+    if curse:
+        mod -= sum(rollDice(1, 6, map_obj))
+        actor.effects.remove(curse)
     safe_log(
         f"\t{actor.name} {abilityType} save: \n\t\t{roll} + {mod} = {roll + mod}",
         map_obj,
     )
-    return (roll + mod) < dc
+    failed = (roll + mod) < dc
+    if failed:
+        from engine.forms import lucky
+        if lucky(actor):
+            roll = rollDice(1, 20, map_obj, context="Drunkard's Luck", actor_name=actor.name)[0]
+            failed = roll + mod < dc
+            safe_log(f"{actor.name} uses Drunkard's Luck and rerolls {roll} + {mod}", map_obj)
+    if failed and map_obj is not None:
+        from engine.features import on_failed_save
+        on_failed_save(actor,map_obj)
+    return failed
 
 
 def rollDeathSave(actor, map_obj=None):

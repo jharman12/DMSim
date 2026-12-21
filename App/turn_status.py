@@ -28,6 +28,12 @@ class TurnStatus(QWidget):
             "QProgressBar { border: none; border-radius: 3px; background: rgba(130,145,155,65); }"
             "QProgressBar::chunk { border-radius: 3px; background: #329575; }")
         body.addWidget(self.bar)
+        self.details = QLabel()
+        self.details.setTextFormat(Qt.PlainText)
+        self.details.setWordWrap(True)
+        self.details.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.details.hide()
+        body.addWidget(self.details)
         grid = QGridLayout()
         grid.setHorizontalSpacing(4)
         grid.setVerticalSpacing(2)
@@ -65,7 +71,19 @@ class TurnStatus(QWidget):
             return
         self.name.setText(actor.name)
         current, maximum = int(actor.health), int(actor.maxHealth)
-        self.hp.setText(f"{current} / {maximum} HP")
+        temporary = getattr(actor, 'temp_hp', 0)
+        self.hp.setText(f"{current} / {maximum} HP" + (f" +{temporary} temp" if temporary else ""))
+        limits = getattr(actor, 'resource_max', {})
+        details = [f"{name.replace('_', ' ').title()} {value}/{limits.get(name, value)}"
+                   for name, value in getattr(actor, 'resources', {}).items()]
+        details.extend(f"{effect.name} ({effect.remaining})"
+                       for effect in getattr(actor, 'effects', []))
+        if getattr(actor, 'active_form', None):
+            details.insert(0, actor.active_form)
+        if getattr(actor, 'totem', None):
+            details.append(f"{actor.totem.name} ({actor.totem.remaining})")
+        self.details.setText(" · ".join(details))
+        self.details.setVisible(bool(details))
         self.bar.setRange(0, max(1, maximum))
         self.bar.setValue(max(0, min(current, maximum)))
         for key, field, title in (("Action", "hasAction", "Action"),

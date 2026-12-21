@@ -71,8 +71,8 @@ test_cases = [
         },
         "tests": [
             ("Total Level", lambda p: p.lvl, 5),
-            ("Spell Slots - Level 1", lambda p: p.spellSlots['1'], 2),  # Half caster at lvl 5 = 2
-            ("Spell Slots - Level 2", lambda p: p.spellSlots['2'], 0),  # Half caster at lvl 5 = 0
+            ("Spell Slots - Level 1", lambda p: p.spellSlots['1'], 4),
+            ("Spell Slots - Level 2", lambda p: p.spellSlots['2'], 2),
             ("Extra Attack", lambda p: p.twoAttacks, 1),
         ]
     },
@@ -120,8 +120,8 @@ test_cases = [
             ("Total Level", lambda p: p.lvl, 9),
             ("Ranger Level", lambda p: p.getClassLevel("Ranger"), 5),
             ("Rogue Level", lambda p: p.getClassLevel("Rogue"), 4),
-            ("Spell Slots - Level 1", lambda p: p.spellSlots['1'], 2),  # Half caster at lvl 5 = 2
-            ("Spell Slots - Level 2", lambda p: p.spellSlots['2'], 0),  # Half caster at lvl 5 = 0
+            ("Spell Slots - Level 1", lambda p: p.spellSlots['1'], 4),
+            ("Spell Slots - Level 2", lambda p: p.spellSlots['2'], 2),
             ("Extra Attack (from Ranger)", lambda p: p.twoAttacks, 1),
         ]
     },

@@ -55,7 +55,7 @@ class PersistentSpell:
 
     @property
     def dc(self) -> int:
-        return int(getattr(self.caster, 'spellDC', 10))
+        return int(self.spell.get('dc', getattr(self.caster, 'spellDC', 10)))
 
     @property
     def dice(self) -> list:
@@ -115,7 +115,7 @@ def apply_zone_to_actor(ps: PersistentSpell, actor, map_obj) -> bool:
         return False
 
     actor_coords = [c for c, v in map_obj.arrayCenters.items() if v == actor]
-    if not actor_coords or actor_coords[0] not in ps.affected_coords:
+    if not any(coord in ps.affected_coords for coord in actor_coords):
         return False
 
     safe_log(f'\t{actor.name} starts their turn in {ps.spell_name}!', map_obj)
@@ -133,9 +133,9 @@ def apply_zone_to_actor(ps: PersistentSpell, actor, map_obj) -> bool:
             from engine.combat import takeDmg  # local import to break cycle
             if ps.save_type:
                 failed = rollSave(actor, ps.save_type, ps.dc, map_obj)
-                takeDmg(ps.caster, actor, dmg if failed else dmg // 2, map_obj)
+                takeDmg(ps.caster, actor, dmg if failed else dmg // 2, map_obj, ps.effect)
             else:
-                takeDmg(ps.caster, actor, dmg, map_obj)
+                takeDmg(ps.caster, actor, dmg, map_obj, ps.effect)
 
     elif ps.effect and ps.save_type:
         # CC-only spell — Restrained gets its own flag (actor can still act but can't move).
@@ -195,6 +195,16 @@ def end_concentration(caster, map_obj) -> PersistentSpell | None:
         return None
     safe_log(f'\t{caster.name} loses concentration on {ps.spell_name}.', map_obj)
     caster.concentration_spell = None
+    if ps.spell_name == "Vampiric Blood":
+        from engine.features import end_vampiric
+        end_vampiric(caster)
+    # Only remove the effects created by this caster.
+    if ps.spell_name in ("Hunter's Mark", "Bless", "Shield of Faith", "Blistering Scales",
+                         "Dream Flight","Breath of Eons","Tranquility"):
+        for target in list(getattr(map_obj, 'party', [])) + list(getattr(map_obj, 'enemy', [])):
+            if hasattr(target, "effects"):
+                target.effects[:] = [e for e in target.effects
+                                     if e.name != ps.spell_name or e.source is not caster]
     if hasattr(map_obj, 'persistent_spells') and ps in map_obj.persistent_spells:
         # Clear active conditions caused by this zone from all affected actors
         all_actors = list(getattr(map_obj, 'party', [])) + list(getattr(map_obj, 'enemy', []))

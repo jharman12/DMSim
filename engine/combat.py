@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 from typing import Optional
 
+from engine import companions, features, forms, martial, hero_classes
 from engine.utils import safe_log, dprint
 from engine.dice import rollDice, rollSave, rollDeathSave, printDeathSaves
 from engine.targeting import (
@@ -14,12 +15,12 @@ from engine.targeting import (
     _bfs_path_dest, _bfs_cost_from,
 )
 from engine.persistent import (
-    create_persistent_spell, end_concentration, concentration_save,
+    create_persistent_spell, end_concentration, concentration_save, apply_zone_to_actor,
 )
 from engine.size_utils import (
     get_actor_anchor_index, actor_min_distance, nearest_footprint_index,
     dedup_actor_list, get_actor_footprint_coords, get_size_cat, can_place_footprint,
-    actor_to_actor_distance,
+    actor_to_actor_distance, compute_footprint, get_actor_anchor,
 )
 
 
@@ -70,6 +71,8 @@ def _safe_move(actor, dest_coord, map_obj):
     Never moves an actor onto a wall hex.
     """
     # Refuse to move onto any wall hex
+    if dest_coord is None:
+        return
     walls = getattr(map_obj, 'walls', set())
     if dest_coord in walls:
         return
@@ -96,6 +99,7 @@ def _safe_move(actor, dest_coord, map_obj):
 
 def removeDeadActors(map_obj, sortedInitList):
     totalList = map_obj.party + map_obj.enemy
+    companions.dismiss_orphans(totalList)
     deadActors = [actor for actor in totalList if not actor.alive]
     for deadActor in deadActors:
         dprint(deadActor.name, 'is dead')
@@ -111,14 +115,90 @@ def removeDeadActors(map_obj, sortedInitList):
     return deadActors
 
 
+def reset_actor(actor):
+    """Fresh encounter only. Restored or prepared encounters keep their snapshot."""
+    forms.restore_sheet(actor)
+    actor.health = actor.maxHealth
+    actor.defineSpellSlots()
+    actor.deathSaves = {'pass': [], 'fail': []}
+    actor.alive = 1
+    actor.status = []
+    actor.legRes = actor.maxLegRes
+    actor.legActions = actor.maxLegActions
+    actor.cc = []
+    actor.restrained = []
+    actor.concentration_spell = None
+    actor.active_conditions = set()
+    actor.maxSpeed = getattr(actor, "maxSpeed", actor.speed)
+    actor.speed = actor.maxSpeed
+    actor.hasAction = actor.hasBonusAction = True
+    actor.reaction = 1
+    actor._damage_dealt = 0
+    actor.effects = []
+    actor.temp_hp = 0
+    actor.sneak_turn = actor.colossus_turn = None
+    actor.fancy_footwork = set()
+    features.reset(actor)
+
+
+def begin_turn(actor, map_obj):
+    """Refresh costs and process ongoing effects identically in both modes."""
+    actor.hasAction = actor.hasBonusAction = True
+    actor.reaction = 1
+    actor._ranger_used = False
+    actor._slot_spent = False
+    actor.speed = getattr(actor, "maxSpeed", actor.speed)
+    map_obj.turn_serial = getattr(map_obj, "turn_serial", 0) + 1
+    actor.fancy_footwork = set()
+    actor._taking_turn = True
+    actor._commanded = False
+    features.begin(actor, map_obj)
+    prone = features.effect(actor, "Prone")
+    if prone and actor.speed > 0 and not getattr(actor, "restrained", None):
+        cost = 5 if features.level(actor, "monk.brewmaster") >= 6 else actor.speed // 2
+        actor.speed = max(0, actor.speed - cost)
+        actor.effects.remove(prone)
+    if not actor.alive:
+        return False
+    for zone in list(getattr(map_obj, "persistent_spells", [])):
+        apply_zone_to_actor(zone, actor, map_obj)
+        if not actor.alive:
+            return False
+    if actor.cc and not (features.effect(actor,'Tremor Totem') and
+                         getattr(actor,'cc_condition','') in ('Charmed','Frightened')):
+        if actor.legRes:
+            actor.legRes -= 1
+            actor.cc = []
+        else:
+            from_zone = len(actor.cc) > 3 and actor.cc[3]
+            if from_zone or not rollSave(actor, actor.cc[1][0], actor.cc[2], map_obj):
+                actor.cc = []
+            return False
+    return True
+
+
+def finish_turn(actor, map_obj):
+    features.end(actor, map_obj)
+    actor.fancy_footwork = set()
+    actor._taking_turn = False
+    actor.speed = getattr(actor, "maxSpeed", actor.speed)
+    actor._slot_spent = False
+    actor._ranger_used = False
+
+
 def takeTurn(actor, map_obj, interactive=False, gViewer=None):
     """
     AI turn decision function.
     Loops through every weapon and spell, decides best move/cast to maximise damage/healing.
     Returns [actor, map_obj, turnChoices, turnChoice] in interactive mode, else executes action.
     """
+    if getattr(actor, "owner", None):
+        return
     dprint(gViewer)
-    healDownedTeammate = []
+    if not interactive and not getattr(actor, "_taking_turn", False):
+        # Public standalone callers may invoke takeTurn repeatedly.
+        actor.hasAction = actor.hasBonusAction = True
+        actor._ranger_used = actor._slot_spent = False
 
     if not actor.is_player:
         actor.legActions = actor.maxLegActions
@@ -134,17 +214,39 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                 return
         if 'unconscious' in actor.status:
             return
-        if actor in map_obj.party:
-            for mate in map_obj.party:
-                if mate.alive and 'deathSaves' in mate.status:
-                    dprint('Teammate', mate.name, 'is down at',
-                          [x for x in map_obj._coord_list if map_obj.arrayCenters[x] == mate][0])
-                    healDownedTeammate.append(
-                        [x for x in map_obj._coord_list if map_obj.arrayCenters[x] == mate][0]
-                    )
 
-    actor.reaction = 1
+    choices, best = available_actions(actor, map_obj)
+    if interactive:
+        map_obj.graphicsViewer.setCurMoveCoords(calcMoveHexes(actor, map_obj))
+        # Legacy mid-turn sessions may already have spent every action.
+        return [actor, map_obj, choices, best or myAction("dash", "dash", 0, 0, None, None, [])]
 
+    # Re-evaluate after the first action. Never repeat the same budget.
+    for _ in range(2):
+        if best is None:
+            break
+        before = get_actor_anchor_index(actor, map_obj)
+        if not doAction(actor, map_obj, best):
+            break
+        if not actor.alive or actor.health <= 0 or not (actor.hasAction or actor.hasBonusAction):
+            break
+        if not any(a.alive for a in map_obj.enemy) or not any(a.alive for a in map_obj.party):
+            break
+        if not actor.hasAction and not any(c.action_type == "bonus_action" for c in choices) and not getattr(actor, "builds", {}):
+            break
+        after = get_actor_anchor_index(actor, map_obj)
+        if before != after and before is not None and after is not None:
+            spent = map_obj.movement_cost(actor, before, after)
+            actor.speed = max(0, actor.speed - 5 * spent)
+        choices, best = available_actions(actor, map_obj)
+
+
+def available_actions(actor, map_obj):
+    """Return choices and an optional recommendation without advancing the turn."""
+    healDownedTeammate = [coord for coord, mate in map_obj.arrayCenters.items()
+                          if mate in map_obj.party and "deathSaves" in getattr(mate, "status", ())]
+    if not map_obj.party or not map_obj.enemy:
+        return [], None
     # --- Restrained: speed is 0 this turn ---
     is_restrained = bool(getattr(actor, 'restrained', []))
     effective_speed = 0 if is_restrained else actor.speed
@@ -186,13 +288,16 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
         ][0]
     closest = 999
     distance = []
+    enemyList = [i for i in enemyList if map_obj.arrayCenters[map_obj._coord_list[i]].alive]
     for index in enemyList:
-        dist = actor_min_distance(myIndex, map_obj.arrayCenters[map_obj._coord_list[index]], map_obj)
+        dist = actor_to_actor_distance(actor, map_obj.arrayCenters[map_obj._coord_list[index]], map_obj)
         distance.append(dist)
         if dist <= closest:
             closest = dist
             toAttack = map_obj.arrayCenters[map_obj._coord_list[index]]
 
+    if not distance:
+        return [], None
     minDist = min(distance)
     closestGuy = map_obj.arrayCenters[map_obj._coord_list[enemyList[distance.index(minDist)]]]
     closestIndex = nearest_footprint_index(myIndex, closestGuy, map_obj)
@@ -245,6 +350,16 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
 
     turnChoices = []
     myCoord = map_obj._coord_list[myIndex]
+    # A large actor can reach a target from an edge of its footprint. Ranking
+    # just the nominal anchors can trap two adjacent large creatures forever.
+    large_dest = None
+    if _actor_multi_hex and moveMatrix and minDist > 1:
+        enemy_hexes = [map_obj._coord_idx[c] for c in get_actor_footprint_coords(closestGuy, map_obj)]
+        large_dest = min((min(map_obj.distanceCalc(map_obj._coord_idx[c], e)
+                              for c in compute_footprint(_coords[i], _actor_size_cat, map_obj)
+                              for e in enemy_hexes), map_obj.distanceCalc(myIndex, i), i)
+                         for i in moveMatrix)
+
 
     # --- Weapon choices ---
     for weap in actor.weaponList:
@@ -258,7 +373,8 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
             continue
 
         anyOpenSpot = [x for x in distanceMatrix if x[1] <= int(weap.range) / 5]
-        if len(anyOpenSpot) == 0:
+        if (len(anyOpenSpot) == 0 and minDist > int(weap.range) / 5
+                and not (large_dest and large_dest[0] <= int(weap.range) / 5)):
             # No reachable hex is within weapon range this turn — advance as
             # close as possible toward the target instead of standing still.
             newCoord = _best_dest(closestIndex, int(weap.range) / 5)
@@ -269,7 +385,9 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
             ))
             continue
 
-        newCoord = _best_dest(closestIndex, int(weap.range) / 5)
+        newCoord = (myCoord if minDist <= int(weap.range) / 5 else
+                    _coords[large_dest[2]] if large_dest and large_dest[0] <= int(weap.range) / 5
+                    else _best_dest(closestIndex, int(weap.range) / 5))
 
         if not actor.is_player:
             if weap.name in actor.multiAttack.keys():
@@ -284,7 +402,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
             else:
                 dice = int(re.findall(r'\d+', weap.diceType)[0])
             diceCount = weap.diceCount
-            avgDmg += attackTimes * (0.5 + weap.dmgMod + diceCount * dice / 2)
+            avgDmg += attackTimes * (weap.dmgMod + diceCount * (dice + 1) / 2)
 
         turnChoices.append(myAction(
             name=weap.name, type='Wdmg', mod=avgDmg, numHit=1,
@@ -303,7 +421,8 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
         'Piercing', 'Poison', 'Psychic', 'Radiant', 'Slashing', 'Thunder',
     ]
 
-    for spell in actor.spells.keys():
+    can_cast = not (getattr(actor, "active_form", None) or features.effect(actor, "Rage"))
+    for spell in actor.spells if can_cast else ():
         if not actor.is_player:
             if actor.spells[spell][1]['combat'] == 'n' or actor.spells[spell][0] <= 0:
                 continue
@@ -314,8 +433,9 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
             _spell_atype = 'action'
         else:
             _spell_time = actor.spells[spell].get('time', '1 Action')
-            if (actor.spells[spell]['combat'] == 'n'
-                    or 0 >= actor.spellSlots[str(actor.spells[spell]['lvl'])]
+            if (actor.spells[spell].get('combat', 'n') == 'n'
+                    or not features.slot_for(actor,actor.spells[spell])
+                    or (actor.spells[spell]['lvl'] and getattr(actor, '_slot_spent', False))
                     or _spell_time not in ("1 Action", "1 Bonus Action")):
                 continue
             myArea = actor.spells[spell]['area']
@@ -326,6 +446,26 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
 
         avgDmg = 0
 
+        if (actor.is_player and getattr(actor,'builds',{}) and spell in
+                ('Demon Spikes','Metamorphosis','Fel Rush','Consecration','Combustion',
+                 'Breath of Eons','Dream Flight','Apotheosis')):
+            if not any(e.name.startswith(spell) for e in getattr(actor,'effects',[])):
+                turnChoices.append(myAction(spell,'heal',13,1,myCoord,myCoord,[myCoord],
+                                            action_type=_spell_atype))
+            continue
+        if (actor.is_player and getattr(actor,'builds',{}) and
+                spell in ('Aid','Bless','Shield of Faith','Prayer of Mending')):
+            if getattr(getattr(actor,'concentration_spell',None),'spell_name',None)==spell:
+                continue
+            eligible = [t for t in features.allies(actor,map_obj)
+                        if t.alive and not features.effect(t,spell)
+                        and features.nearby(actor,t,map_obj,_parse_range_ft(myRange))]
+            if eligible:
+                chosen = min(eligible,key=lambda t:t.health/t.maxHealth)
+                value = min(3,len(eligible))*5 if spell in ('Aid','Bless') else 6
+                turnChoices.append(myAction(spell,'heal',value,1,myCoord,myCoord,
+                                           [get_actor_anchor(chosen,map_obj)],action_type=_spell_atype))
+            continue
         if myEffect == 'Healing':
             if myArea != '':
                 pass  # area healing not yet implemented
@@ -361,16 +501,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                         action_type=_spell_atype
                     ))
                     continue
-                dice = myDice
-                if dice == ['']:
-                    continue
-                for di in dice:
-                    if 'd' not in di:
-                        avgDmg = int(re.findall(r'\d+', di)[0])
-                        continue
-                    diceCount = int(re.findall(r'\d+', di)[0])
-                    diceDmg = int(re.findall(r'\d+', di)[1])
-                    avgDmg += 0.5 + diceCount * diceDmg / 2
+                avgDmg = _spell_average(myDice)
 
                 hexLimit = spellRange + actor.speed / 5
                 lowestMissingHealth = [0, [myCoord]]
@@ -397,6 +528,20 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                     action_type=_spell_atype
                 ))
 
+        if "sphere" in myArea and not _parse_range_ft(myRange):
+            radius = _parse_range_ft(myArea) / 5
+            cells = [coord for i, coord in enumerate(_coords)
+                     if map_obj.distanceCalc(myIndex, i) <= radius]
+            hits = [_coords[i] for i in enemyList if _coords[i] in cells]
+            if spell == "Holy Nova":
+                hits += [_coords[i] for i in partyList if _coords[i] in cells]
+            if myEffect == "Healing":
+                hits = [_coords[i] for i in partyList if _coords[i] in cells]
+            kind = "heal" if myEffect == "Healing" else "cc" if myEffect in conditionsList else "Sdmg"
+            value = 10 if kind == "cc" or spell == "Ebon Might" else _spell_average(myDice)
+            turnChoices.append(myAction(spell, kind, len(hits) * value, len(hits),
+                                        myCoord, myCoord, hits, myCoord, cells, _spell_atype))
+            continue
         if myArea != '':
             match myArea:
                 case str(x) if 'sphere' in x:
@@ -426,11 +571,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                     )
 
             if myEffect in dmgTypes:
-                dice = myDice
-                for di in dice:
-                    diceCount = int(re.findall(r'\d+', di)[0])
-                    diceDmg = int(re.findall(r'\d+', di)[1])
-                    avgDmg += 0.5 + diceCount * diceDmg / 2
+                avgDmg = _spell_average(myDice)
 
                 if len(numToHit) == 2:
                     turnChoices.append(myAction(
@@ -473,7 +614,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                 x for x in distanceMatrix
                 if x[0] <= actor.speed / 5 and x[1] <= _parse_range_ft(myRange) / 5
             ]
-            if len(anyOpenSpot) == 0:
+            if len(anyOpenSpot) == 0 and minDist > _parse_range_ft(myRange) / 5:
                 turnChoices.append(myAction(
                     name=spell, type='Sdmg', mod=0, numHit=0,
                     currCoord=map_obj._coord_list[myIndex],
@@ -489,11 +630,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                     action_type=_spell_atype
                 ))
             elif myEffect in dmgTypes:
-                dice = myDice
-                for di in dice:
-                    diceCount = int(re.findall(r'\d+', di)[0])
-                    diceDmg = int(re.findall(r'\d+', di)[1])
-                    avgDmg += 0.5 + diceCount * diceDmg / 2
+                avgDmg = _spell_average(myDice)
 
                 reachLimit = _parse_range_ft(myRange) / 5
                 if reachLimit >= actor.optRange:
@@ -506,13 +643,25 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                 else:
                     moveToCoord = coordWithinReach(myCoord, closestCoord, reachLimit, map_obj)
 
+                targets = [closestCoord]
+                if spell == "Azure Strike":
+                    second = next((i for i in enemyList if _coords[i] != closestCoord
+                                   and map_obj.distanceCalc(i, closestIndex) <= 6
+                                   and map_obj.distanceCalc(i, map_obj._coord_idx[moveToCoord]) <= reachLimit), None)
+                    if second is not None:
+                        targets.append(_coords[second])
+                if spell == "Living Flame" and healDownedTeammate:
+                    nearby = [c for c in healDownedTeammate
+                              if map_obj.distanceCalc(myIndex, map_obj._coord_idx[c]) <= reachLimit]
+                    if nearby:
+                        targets, moveToCoord, avgDmg = nearby[:1], myCoord, 100
                 turnChoices.append(myAction(
-                    name=spell, type='Sdmg', mod=avgDmg, numHit=1,
+                    name=spell, type='Sdmg', mod=avgDmg * len(targets), numHit=len(targets),
                     currCoord=map_obj._coord_list[myIndex],
-                    moveCoord=moveToCoord, targets=[closestCoord],
+                    moveCoord=moveToCoord, targets=targets,
                     action_type=_spell_atype
                 ))
-            elif myEffect in conditionsList:
+            elif myEffect in conditionsList or spell == "Death Grip":
                 reachLimit = _parse_range_ft(myRange) / 5
                 if reachLimit >= actor.optRange:
                     moveToCoord = coordWithinReach(myCoord, closestCoord, actor.optRange, map_obj)
@@ -541,9 +690,9 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
         best_current = max((float(c.mod) for c in turnChoices), default=0)
         avg_weapon_dmg = 0
         for weap in actor.weaponList:
-            for di in weap.diceType:
-                dc = weap.diceCount[weap.diceType.index(di)]
-                avg_weapon_dmg = max(avg_weapon_dmg, dc * di / 2 + weap.dmgMod)
+            value = (weap.diceCount*(int(weap.diceType.lstrip('d'))+1)/2+weap.dmgMod
+                     if actor.is_player else monster_weapon_average(weap))
+            avg_weapon_dmg = max(avg_weapon_dmg,value)
         if not actor.is_player:
             attacks = actor.multiAttack.get(actor.weaponList[0].name, 1) if actor.weaponList else 1
             avg_weapon_dmg *= attacks
@@ -562,21 +711,16 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
         name='dash', type='dash', mod=0, numHit=0,
         currCoord=myCoord, moveCoord=closestCoord, targets=closestCoord
     ))
-    best = 0
-    turnChoice = myAction(
-        name='dash', type='dash', mod=0, numHit=0,
-        currCoord=myCoord, moveCoord=closestCoord, targets=closestCoord
-    )
-    for choice in turnChoices:
-        if float(choice.mod) >= float(best):
-            best = choice.mod
-            turnChoice = choice
+    turnChoices.extend(features.choices(actor, map_obj))
+    turnChoices.extend(companions.choices(actor, map_obj))
+    turnChoices = [c for c in turnChoices if getattr(actor, _budget(c), True)]
+    turnChoice = features.recommend(actor,turnChoices,map_obj)
 
     # Override: prioritise healing a downed teammate
     if len(healDownedTeammate) != 0:
         mostHealing = 0
         for choice in turnChoices:
-            if (choice.type == 'heal'
+            if (choice.type == 'heal' and choice.name not in ('Bless','Shield of Faith','Prayer of Mending')
                     and float(choice.mod) >= float(mostHealing)
                     and float(choice.mod) != 0
                     and any(x in healDownedTeammate for x in choice.targets)):
@@ -584,13 +728,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                 mostHealing = choice.mod
                 turnChoice = choice
 
-    dprint(turnChoice, "before interactive check")
-
-    if not interactive:
-        doAction(actor, map_obj, turnChoice)
-    else:
-        map_obj.graphicsViewer.setCurMoveCoords(moveMatrix)
-        return [actor, map_obj, turnChoices, turnChoice]
+    return turnChoices, turnChoice
 
 
 def chooseAction(actor, map_obj, turnChoices, turnChoice):
@@ -645,123 +783,295 @@ def _doBreakFree(actor, map_obj, turnChoice):
         safe_log(f'\t{actor.name} fails to break free and remains Restrained.', map_obj)
 
 
+def _budget(choice):
+    return "hasBonusAction" if getattr(choice, "action_type", "action") == "bonus_action" else "hasAction"
+
+
 def doAction(actor, map_obj, turnChoice):
-    safe_log('\tAction: ' + turnChoice.name, map_obj)
-
-    if turnChoice.type == 'dash':
+    """Resolve a validated action once. Invalid input keeps its action budget."""
+    if not turnChoice or not actor.alive or actor.health <= 0:
+        return False
+    budget = _budget(turnChoice)
+    if not getattr(actor, budget, True):
+        return False
+    kind = turnChoice.type
+    if kind == "feature":
+        execute = companions.execute if turnChoice.name in companions.COMMANDS else features.execute
+        if not execute(actor, map_obj, turnChoice):
+            return False
+    elif kind == "dash":
+        if turnChoice.moveCoord not in map_obj.arrayCenters:
+            return False
         map_obj.dashActor(actor, turnChoice.moveCoord)
-        return
-
-    if turnChoice.type == 'break_free':
+    elif kind == "break_free":
+        if not getattr(actor, "restrained", []):
+            return False
         _doBreakFree(actor, map_obj, turnChoice)
-        return
-
-    dprint(actor.name, 'is taking action', turnChoice.type, 'with', turnChoice.name)
-
-    if turnChoice.type == 'Wdmg':
-        weaponChoice = [x for x in actor.weaponList if x.name == turnChoice.name][0]
+    elif kind == "Wdmg":
+        weapon = next((w for w in actor.weaponList if w.name == turnChoice.name), None)
+        targets = [map_obj.arrayCenters.get(c) for c in turnChoice.targets]
+        if (not weapon or not targets or any(not t or not t.alive for t in targets)
+                or budget != "hasAction"):
+            return False
         _safe_move(actor, turnChoice.moveCoord, map_obj)
-        targets = [
-            map_obj.arrayCenters[c] for c in turnChoice.targets
-            if map_obj.arrayCenters.get(c, '') != ''
-        ]
-        if not targets and turnChoice.targets:
-            # Fallback: coords may have shifted; resolve first one
-            first_occupant = map_obj.arrayCenters.get(turnChoice.targets[0])
-            if first_occupant and first_occupant != '':
-                targets = [first_occupant]
-        weaponAttack(actor, targets, weaponChoice, map_obj)
+        if not actor.alive or actor.health <= 0 or any(
+                actor_to_actor_distance(actor, t, map_obj) > weapon.range / 5 for t in targets):
+            return False
+        weaponAttack(actor, targets, weapon, map_obj)
+    elif kind in ("Sdmg", "cc", "heal"):
+        if getattr(actor, "active_form", None) or features.effect(actor, "Rage"):
+            return False
+        if turnChoice.name not in actor.spells:
+            return False
+        if actor.is_player:
+            bonus = actor.spells[turnChoice.name].get("time") == "1 Bonus Action"
+            if bonus != (budget == "hasBonusAction"):
+                return False
+        cast = healSpellTurn if kind == "heal" else castSpellTurn
+        if not cast(actor, turnChoice, map_obj):
+            return False
+    else:
+        return False
+    setattr(actor, budget, False)
+    safe_log("Action: " + turnChoice.name, map_obj)
+    return True
 
-    elif turnChoice.type in ('Sdmg', 'cc'):
-        castSpellTurn(actor, turnChoice, map_obj)
 
-    elif turnChoice.type == 'heal':
-        healSpellTurn(actor, turnChoice, map_obj)
+def spend_spell(actor, name):
+    """Return the spell only if its use was paid for. Level zero is unlimited."""
+    entry = actor.spells[name]
+    if not actor.is_player:
+        if entry[0] <= 0:
+            return None
+        entry[0] -= 1
+        return entry[1]
+    level = str(entry["lvl"])
+    if level != "0":
+        pool = features.slot_for(actor,entry)
+        if pool is None or getattr(actor, "_slot_spent", False):
+            return None
+        if pool=='Pact Magic':
+            features.spend(actor,pool)
+            entry = dict(entry,lvl=actor.pact_level,pact_spent=True)
+        else:
+            actor.spellSlots[pool] -= 1
+        actor._slot_spent = True
+    from model.warcraft_spells import empower
+    return empower(actor,name,entry)
+
+
+def _spell_average(dice):
+    result = 0
+    for term in dice:
+        if not term:
+            continue
+        if "d" not in term:
+            result += int(term)
+        else:
+            count, sides = map(int, re.findall(r"[0-9]+", term)[:2])
+            result += count * (sides + 1) / 2
+    return result
+
+
+def _roll_spell(spell, grid, critical=False):
+    result = 0
+    for term in spell.get("dice", []):
+        if not term:
+            continue
+        if "d" not in term:
+            result += int(term)
+            continue
+        count, sides = map(int, re.findall(r"[0-9]+", term)[:2])
+        if count and sides:
+            result += sum(rollDice(count * (2 if critical else 1), sides, grid))
+    return result
+
+
+def _interrupted(caster, grid, name, spell):
+    """A failed 2024 Counterspell save costs the action but not the caster's slot."""
+    if not hasattr(grid,'party') or int(spell['lvl'])<1:
+        return False
+    for defender in grid.enemy if caster in grid.party else grid.party:
+        if not getattr(defender,'builds',None) or not defender.reaction:
+            continue
+        fragments = (features.level(defender,'demon_hunter')>=11
+                     and defender.resources.get('Soul Fragments',0)>=2)
+        counter = defender.spells.get('Counterspell')
+        if not fragments and not (counter and features.slot_for(defender,counter)):
+            continue
+        if not features.nearby(caster,defender,grid,60):
+            continue
+        if getattr(grid,'walls',None) and any(c in grid.walls for c in drawLine(
+                get_actor_anchor(defender,grid),get_actor_anchor(caster,grid),grid)):
+            continue
+        if not features.reaction_allowed(defender,grid,'Counterspell against '+name):
+            continue
+        if fragments:
+            features.spend(defender,'Soul Fragments',2)
+            dc = 8+defender.proficiency+features.stat(defender,'Wisdom')
+        else:
+            slot = features.slot_for(defender,counter)
+            if slot=='Pact Magic':
+                features.spend(defender,slot)
+            else:
+                defender.spellSlots[slot] -= 1
+            dc = counter['dc']
+        defender.reaction = 0
+        if rollSave(caster,'Constitution',dc,grid):
+            if caster.is_player:
+                if spell.get('pact_spent'):
+                    caster.resources['Pact Magic'] += 1
+                else:
+                    caster.spellSlots[str(spell['lvl'])] += 1
+                caster._slot_spent = False
+            safe_log(f"{defender.name} interrupts {caster.name}'s {name}.",grid)
+            return True
+    return False
 
 
 def healSpellTurn(actor, turnChoice, map_obj):
-    _safe_move(actor, turnChoice.moveCoord, map_obj)
-
     peopleTargeted = _unique_actors_from_coords(turnChoice.targets, map_obj.arrayCenters)
-    spell = actor.spells[turnChoice.name]
-
-    if not actor.is_player:
-        actor.spells[turnChoice.name][0] -= 1
-        spell = actor.spells[turnChoice.name][1]
-    else:
-        actor.spellSlots[str(actor.spells[turnChoice.name]['lvl'])] -= 1
-
-    dice = spell['dice']
-    dmg = 0
-    if dice[0] != '':
-        for di in dice:
-            if 'd' not in di:
-                dmg = int(di)
-                continue
-            diceCount = int(re.findall(r'\d+', di)[0])
-            diceDmg = int(re.findall(r'\d+', di)[1])
-            dmg += sum(rollDice(diceCount, diceDmg, map_obj))
-
-    if dmg > 0:
-        for person in peopleTargeted:
-            takeHealing(actor, person, dmg, map_obj)
+    if (turnChoice.name in ('Aid','Bless','Shield of Faith','Prayer of Mending') and
+            any(t not in features.allies(actor,map_obj) for t in peopleTargeted)):
+        return False
+    if not peopleTargeted:
+        return False
+    spell = spend_spell(actor, turnChoice.name)
+    if spell is None:
+        return False
+    _safe_move(actor, turnChoice.moveCoord, map_obj)
+    if _interrupted(actor,map_obj,turnChoice.name,spell):
+        return True
+    from model.warcraft_spells import resolve_spell
+    if resolve_spell(actor, map_obj, turnChoice, spell, peopleTargeted):
+        return True
+    amount = _roll_spell(spell, map_obj)
+    for person in peopleTargeted:
+        takeHealing(actor, person, amount, map_obj, spell=True)
+    features.on_cast(actor, map_obj, turnChoice.name, int(spell["lvl"]), [])
+    return True
 
 
-def takeHealing(actor, people, dmg, map_obj):
-    dprint(actor.name, 'is healing', people.name, 'for', dmg)
-    safe_log('\t' + actor.name + ' is healing ' + people.name + ' for ' + str(dmg), map_obj)
-    if people.is_player:
-        if any(x in people.status for x in ['deathSaves', 'unconscious']):
-            people.health = 0
-            people.status = []
-            people.deathSaves = {'pass': [], 'fail': []}
-    people.health += dmg
+def takeHealing(actor, people, dmg, map_obj, *, spell=False):
+    if dmg <= 0 or not people.alive or features.effect(people, "Mortal Strike"):
+        return 0
+    if features.effect(people, "Vampiric Blood"):
+        dmg += sum(rollDice(1, 6, map_obj))
+    if people.is_player and any(x in people.status for x in ("deathSaves", "unconscious")):
+        people.health = 0
+        people.status = [x for x in people.status if x not in ("deathSaves", "unconscious")]
+        people.deathSaves = {"pass": [], "fail": []}
+    actual = max(0, min(people.maxHealth - people.health, dmg))
+    people.health += actual
+    safe_log(f"{actor.name} is healing {people.name} for {actual}", map_obj)
+    if actual:
+        features.on_heal(actor, people, map_obj, actual, spell=spell)
+    return actual
+
+
+def attack_roll(actor, grid, *, advantage=False, disadvantage=False):
+    prayer = features.effect(actor,'Guided Prayer')
+    if prayer:
+        advantage = True
+        actor.effects.remove(prayer)
+    disadvantage = bool(disadvantage or features.effect(actor,'Freezing Trap') or
+                        features.effect(actor, "Poisoned") or getattr(actor, "disadvantage", False))
+    if disadvantage == bool(advantage):
+        return rollDice(1, 20, grid)[0]
+    return (min if disadvantage else max)(rollDice(2, 20, grid))
+
+
+def _attack_hits(target, natural, modifier, grid):
+    """Use Shield only when it can actually turn a hit into a miss."""
+    if natural == 1:
+        return False
+    total = natural + modifier
+    shield = features.effect(target, "Shield")
+    ac = target.ac - (2 if features.effect(target, "Shattering Star") else 0)
+    ac += 2 if features.effect(target,'Shield of Faith') else 0
+    ac += 2 if features.effect(target,'Demon Spikes') else 0
+    ac += features.evoker.ac_bonus(target)
+    ac += 2 if features.effect(target,'Metamorphosis: Vengeance') else 0
+    ac += 5 if shield else 0
+    if natural!=20 and (total < ac or features.warding(target, grid, total)):
+        return False
+    if (natural!=20 and not shield and total < ac + 5 and target.is_player and target.reaction
+            and target.health > 0 and "Shield" in target.spells
+            and target.spellSlots.get("1", 0) > 0 and not getattr(target, "_slot_spent", False)
+            and features.reaction_allowed(target,grid,"Shield (one 1st-level slot)")):
+        target.spellSlots["1"] -= 1
+        if getattr(target, "_taking_turn", False):
+            target._slot_spent = True
+        target.reaction = 0
+        features.apply(target, "Shield", target, 1, "start")
+        safe_log(f"{target.name} casts Shield (+5 AC).", grid)
+        features.on_cast(target, grid, "Shield", 1, [])
+        return False
+    if (getattr(target,'resources',{}).get('Dispersion') and target.health*2<=target.maxHealth
+            and features.reaction_allowed(target,grid,'Dispersion')
+            and features.spend(target,'Dispersion')):
+        target.reaction = 0
+        target.hasAction = target.hasBonusAction = False
+        features.apply(target,'Dispersion',target,2 if getattr(target,'_taking_turn',False) else 1)
+    return True
+
+
+def _can_crit(target):
+    return "Critical Hits" not in getattr(target, "sheet_traits", {}).get("immunities", ())
 
 
 def castSpellTurn(actor, turnChoice, map_obj):
-    _safe_move(actor, turnChoice.moveCoord, map_obj)
-
     peopleTargeted = _unique_actors_from_coords(turnChoice.targets, map_obj.arrayCenters)
-    spell = actor.spells[turnChoice.name]
-
-    if not actor.is_player:
-        actor.spells[turnChoice.name][0] -= 1
-        spell = actor.spells[turnChoice.name][1]
-    else:
-        actor.spellSlots[str(actor.spells[turnChoice.name]['lvl'])] -= 1
-
+    if turnChoice.name in ("Flurry","Scorching Ray") and getattr(actor,'builds',{}):
+        peopleTargeted = [map_obj.arrayCenters[c] for c in turnChoice.targets if map_obj.arrayCenters.get(c)]
+    if not peopleTargeted and not getattr(turnChoice, "area_coords", None):
+        return False
+    spell = spend_spell(actor, turnChoice.name)
+    if spell is None:
+        return False
+    _safe_move(actor, turnChoice.moveCoord, map_obj)
+    if _interrupted(actor,map_obj,turnChoice.name,spell):
+        return True
+    innate = spell.get("source") == "Sorcerer" and features.effect(actor, "Innate Sorcery")
+    innate = innate or forms.tree_spell(actor,spell)
+    dc = int(spell.get("dc", actor.spellDC)) + int(bool(innate))
+    from model.warcraft_spells import resolve_spell
+    if resolve_spell(actor, map_obj, turnChoice, dict(spell, dc=dc), peopleTargeted):
+        return True
     # If this is a concentration spell, end any existing concentration first.
     is_concentration = str(spell.get('concentration', '')).strip().upper() == 'Y'
     if is_concentration:
         end_concentration(actor, map_obj)
 
-    peopleWhoPassedSave = []
-    save = spell['save'].split()
-    if spell['attack'] == '' and save:
-        peopleHit = [x for x in peopleTargeted if rollSave(x, save[0], actor.spellDC, map_obj)]
-        peopleWhoPassedSave = [x for x in peopleTargeted if x not in peopleHit]
+    save = spell["save"].split()
+    critical = False
+    if spell["attack"]:
+        natural = attack_roll(actor, map_obj, advantage=bool(innate or features.effect(actor,'Combustion')
+                              or any(features.effect(t,'Freezing Trap') for t in peopleTargeted)),
+                              disadvantage=any(hero_classes.disadvantage(actor,t) for t in peopleTargeted))
+        modifier = int(spell.get("attack_mod", actor.spellAttackMod))
+        if features.effect(actor,'Bless'):
+            modifier += sum(rollDice(1,4,map_obj))
+        peopleHit = [x for x in peopleTargeted if _attack_hits(x, natural, modifier, map_obj)]
+        critical = natural == 20 and len(peopleHit) == 1 and _can_crit(peopleHit[0])
+    elif save:
+        peopleHit = [x for x in peopleTargeted if rollSave(x, save[0], dc, map_obj)]
     else:
-        hitRoll = rollDice(1, 20, map_obj)[0] + int(actor.spellAttackMod)
-        peopleHit = [x for x in peopleTargeted if hitRoll >= x.ac]
-
-    dice = spell['dice']
-    dmg = 0
-    if dice[0] != '':
-        for di in dice:
-            diceCount = int(re.findall(r'\d+', di)[0])
-            diceDmg = int(re.findall(r'\d+', di)[1])
-            dmg += sum(rollDice(diceCount, diceDmg, map_obj))
-
-    # Persistent (concentration + area) spells: create zone, skip immediate damage.
-    # Instantaneous AoE spells deal damage normally.
+        peopleHit = peopleTargeted
+    dmg = _roll_spell(spell, map_obj, critical)
     if is_concentration and spell.get('area', '') != '':
         coords = map_obj._coord_list
         # Use area_coords (all hexes in the area) if the GUI set them;
         # fall back to targets only (AI path or legacy calls).
-        zone_coords = list(getattr(turnChoice, 'area_coords', None) or turnChoice.targets)
+        zone_coords = list(getattr(turnChoice, "area_coords", None) or turnChoice.targets)
+        if (not getattr(turnChoice, "area_coords", None) and "sphere" in spell["area"]
+                and turnChoice.castCoord in map_obj._coord_idx):
+            center = map_obj._coord_idx[turnChoice.castCoord]
+            radius = _parse_range_ft(spell["area"]) / 5
+            zone_coords = [c for i, c in enumerate(coords) if map_obj.distanceCalc(i, center) <= radius]
         hex_indices = [coords.index(c) for c in zone_coords if c in coords]
         ps = create_persistent_spell(
-            actor, turnChoice.name, spell,
+            actor, turnChoice.name, dict(spell, dc=dc),
             hex_indices=hex_indices,
             map_coords=zone_coords,
         )
@@ -772,28 +1082,35 @@ def castSpellTurn(actor, turnChoice, map_obj):
             f'({ps.rounds_remaining} rounds).',
             map_obj,
         )
-        # Apply immediate entrance damage to anyone currently in the zone.
-        if dmg > 0:
-            for person in peopleTargeted:
-                failed = person in peopleHit
-                takeDmg(actor, person, dmg if failed else dmg // 2, map_obj)
-        return
 
-    if spell['area'] != '' and dmg > 0:
-        for person in peopleTargeted:
-            if person in peopleHit:
-                takeDmg(actor, person, dmg, map_obj)
-            else:
-                takeDmg(actor, person, round(dmg / 2, 0), map_obj)
-    elif dmg > 0:
+    damaged = []
+    if (spell.get('effect') in ('Psychic','Necrotic') and spell.get('lvl') and peopleHit
+            and features.effect(actor,'Shadowform')):
+        extra_shadow = sum(rollDice(1,6,map_obj))
+        dmg += extra_shadow
+        if features.level(actor,'priest.shadow')>=17:
+            recipients = [u for u in features.allies(actor,map_obj) if features.nearby(actor,u,map_obj,30)]
+            takeHealing(actor,max(recipients,key=lambda u:u.maxHealth-u.health),extra_shadow,map_obj)
+    for person in peopleTargeted:
+        amount = dmg if person in peopleHit else dmg // 2 if save else 0
+        extra = []
+        if spell["attack"] and person in peopleHit and features.effect(person, "Death and Decay", actor):
+            extra.append((sum(rollDice(2 if critical else 1, 6, map_obj)), "Necrotic"))
+        if spell["attack"] and person in peopleHit and features.effect(actor, "Ebon Might"):
+            extra.append((sum(rollDice(2 if critical else 1, 4, map_obj)), "Force"))
+        if (amount or extra) and takeDmg(actor, person, amount, map_obj, spell["effect"], extras=extra,
+                                         attack=bool(spell['attack'])):
+            damaged.append(person)
+    if turnChoice.type == "cc" and save and not (is_concentration and spell.get("area")):
         for person in peopleHit:
-            takeDmg(actor, person, dmg, map_obj)
-        for person in peopleWhoPassedSave:
-            takeDmg(actor, person, int(dmg / 2), map_obj)
-
-    if turnChoice.type == 'cc':
-        for person in peopleHit:
-            person.cc = [spell['lvl'], save, actor.spellDC]
+            if spell['effect'] in ('Charmed','Frightened') and features.effect(person,'Tremor Totem'):
+                continue
+            if spell['effect'] in ('Paralyzed','Restrained') and features.effect(person,'Tree of Life'):
+                continue
+            person.cc_condition = spell['effect']
+            person.cc = [spell["lvl"], save, dc]
+    features.on_cast(actor, map_obj, turnChoice.name, int(spell["lvl"]), damaged)
+    return True
 
 
 def monster_weapon_average(weapon):
@@ -842,33 +1159,101 @@ def weaponAttack(actor, targets, weap, map_obj):
             )
             continue
 
-        roll = rollDice(1, 20, map_obj)[0] + int(weap.attackMod) + int(prof)
-        safe_log(
-            '\tRolling to Hit against ' + target.name + '\n\t\tRoll: '
-            + str(roll - int(weap.attackMod) - int(prof)) + ' + ' + str(int(weap.attackMod) + int(prof)),
-            map_obj
-        )
-
-        if roll < int(target.ac):
-            safe_log('\t\t' + str(roll) + ' misses against ' + str(target.ac), map_obj)
-            continue
-
-        is_crit = (roll == 20 + int(prof) + int(weap.attackMod))
-        hit_val = 2 if is_crit else 1
-        safe_log('\t\t' + str(roll) + ' hits against ' + str(target.ac), map_obj)
-
-        if not actor.is_player:
-            dmg = monster_weapon_damage(weap, map_obj, is_crit)
-        else:
-            dmg = rollDice(int(weap.diceCount), int(re.findall(r'\d+', weap.diceType)[0]), map_obj)[0] + int(weap.dmgMod)
-            if is_crit:
-                dmg += rollDice(int(weap.diceCount), int(re.findall(r'\d+', weap.diceType)[0]), map_obj)[0]
-            dmg += actor.classMeleeDmg([hit_val], dmg)
-
-        takeDmg(actor, target, dmg, map_obj)
+        resolve_strike(actor, target, weap, map_obj)
 
 
-def takeDmg(actor, target, dmg, map_obj):
+def resolve_strike(actor, target, weap, map_obj, *, reaction=False):
+    """One hit check for a weapon, including an opportunity attack."""
+    martial.attempted(actor, target, weap, reaction)
+    disadvantage = hasattr(map_obj, "party") and forms.disadvantage(actor, target, map_obj)
+    disadvantage |= hero_classes.disadvantage(actor,target)
+    disadvantage |= any(e.name=='Infernal Strike' and e.source is not target
+                        for e in getattr(actor,'effects',()))
+    natural = attack_roll(actor, map_obj, disadvantage=disadvantage,
+                          advantage=getattr(actor, "advantage", False) or forms.invisible(actor) or bool(features.effect(actor, "Prowl")
+                          or features.effect(target,'Freezing Trap')))
+    modifier = int(weap.attackMod) + (actor.proficiency if actor.is_player else 0)
+    if features.effect(actor,'Bless'):
+        modifier += sum(rollDice(1,4,map_obj))
+    critical = natural == 20 and _can_crit(target)
+    safe_log(f"Rolling to Hit against {target.name}: {natural} + {modifier}", map_obj)
+    if not _attack_hits(target, natural, modifier, map_obj):
+        safe_log(f"{actor.name} misses against {target.ac}", map_obj)
+        redirect = forms.redirect(actor, target, weap, map_obj)
+        if not redirect:
+            forms.after_attack(actor, target, weap, map_obj, natural, reaction)
+            return
+        target = redirect
+        critical = False
+    safe_log(f"{actor.name} hits against {target.ac}", map_obj)
+    if actor.is_player:
+        count = int(weap.diceCount) * (2 if critical else 1)
+        sides = int(re.findall(r'\d+', weap.diceType)[0])
+        dmg = martial.weapon_damage(actor, weap, count, sides, map_obj)
+        dmg += martial.bonus_damage(actor, target, weap, map_obj, critical)
+        dmg += actor.classMeleeDmg([2 if critical else 1], dmg, map_obj=map_obj,
+                                   melee=not reaction and weap.attackType == "Melee")
+    else:
+        dmg = monster_weapon_damage(weap, map_obj, critical)
+    if weap.attackType == "Melee":
+        dmg += features.melee_adjust(actor, target, map_obj)
+    extras = features.on_strike(actor, target, weap, map_obj, critical, reaction)
+    dealt = takeDmg(actor, target, dmg, map_obj, getattr(weap, "damage_type", ""), extras=extras,attack=True)
+    # An immune target never reaches the damage callback.
+    if getattr(actor, "pending_blood", 0):
+        actor.pending_blood = 0
+    forms.after_attack(actor, target, weap, map_obj, natural, reaction)
+    return dealt
+
+
+def takeDmg(actor, target, dmg, map_obj, damage_type="", *, extras=(),attack=False):
+    parts = [(dmg,damage_type),*extras]
+    if attack:
+        reduction = hero_classes.on_hit(actor,target,map_obj)
+        for index,(amount,kind) in enumerate(parts):
+            if reduction<=0:
+                break
+            parts[index] = (max(0,amount-reduction),kind)
+            reduction -= max(0,amount)
+    return _apply_damage(actor, target, parts, map_obj)
+
+
+def _apply_damage(actor, target, parts, map_obj):
+    """Mitigate components by type, then make one HP change and concentration check."""
+    wound = features.effect(target,'Temporal Wounds')
+    if wound and any(amount>0 for amount,_ in parts):
+        target.effects.remove(wound)
+        parts = [*parts,(sum(rollDice(1,10,map_obj)),'Force')]
+    amounts = {}
+    for amount, kind in parts:
+        if amount > 0:
+            amounts[kind] = amounts.get(kind, 0) + int(amount)
+    resolved = [(kind, features.mitigate(actor, target, map_obj, kind, amount))
+                for kind, amount in amounts.items()]
+    resolved = [(kind, amount) for kind, amount in resolved if amount > 0]
+    dmg = sum(amount for _, amount in resolved)
+    if dmg and (features.effect(target,'Divine Shield') or (
+            (dmg>=target.health or dmg>=15 or getattr(target,'reaction_mode','')=='Ask')
+            and features.reaction_spell(target,map_obj,'Divine Shield'))):
+        features.apply(target,'Divine Shield',target,1,'start')
+        return 0
+    if dmg:
+        reduced = features.evoker.mitigate(actor,target,map_obj,'',dmg)
+        if reduced < dmg:
+            left = reduced
+            kept = []
+            for kind,amount in resolved:
+                if left>0:
+                    kept.append((kind,min(left,amount)))
+                    left -= amount
+            resolved, dmg = kept, reduced
+    if not dmg:
+        return 0
+    was_up = target.health > 0
+    absorbed = min(dmg, getattr(target, "temp_hp", 0))
+    target.temp_hp = getattr(target, "temp_hp", 0) - absorbed
+    damage_taken = dmg
+    dmg -= absorbed
     dprint(actor.name, 'is doing', dmg, 'to', target.name)
     safe_log('\t' + actor.name + ' is doing ' + str(dmg) + ' to ' + target.name, map_obj)
 
@@ -878,7 +1263,7 @@ def takeDmg(actor, target, dmg, map_obj):
             target.alive = 0
             dprint(target.name + ' is dead')
     else:
-        if 'deathSaves' in target.status:
+        if 'deathSaves' in target.status and dmg:
             target.deathSaves['fail'].append(1)
             safe_log('\t\tActor: ' + target.name + ' is in deathSaves', map_obj)
             printDeathSaves(target.deathSaves, map_obj)
@@ -895,71 +1280,36 @@ def takeDmg(actor, target, dmg, map_obj):
     if dmg > 0 and getattr(actor, 'is_player', False):
         actor._damage_dealt = getattr(actor, '_damage_dealt', 0) + dmg
 
-    # Only trigger a concentration save if the target actually took damage.
-    if dmg > 0:
-        concentration_save(target, int(dmg), map_obj)
-
+    defeated = was_up and target.health <= 0
+    if target.health <= 0:
+        forms.revert(target, map_obj)
+        end_concentration(target, map_obj)
+    else:
+        concentration_save(target, damage_taken, map_obj)
+    for index, (kind, amount) in enumerate(resolved):
+        features.on_damage(actor, target, map_obj, kind, amount,
+                           defeated and index == len(resolved) - 1)
+    return damage_taken
 
 
 def takeReaction(actor, map_obj, target):
-    myIndex = [
-        map_obj._coord_idx[i]
-        for i in map_obj.arrayCenters.keys()
-        if map_obj.arrayCenters[i] == actor
-    ][0]
-    targetIndex = [
-        map_obj._coord_idx[i]
-        for i in map_obj.arrayCenters.keys()
-        if map_obj.arrayCenters[i] == target
-    ][0]
-    minDist = map_obj.distanceCalc(myIndex, targetIndex)
-
-    maxDmg = 0
-    attackWith = actor.weaponList[0]
-    attackTimes = 1
-    prof = 0
-
-    for weap in actor.weaponList:
-        avgDmg = 0
-        if int(minDist) > int(weap.range) / 5:
-            continue
-        if not actor.is_player:
-            avgDmg = attackTimes * monster_weapon_average(weap)
-            prof = 0
-        else:
-            if isinstance(weap.diceType, list):
-                dice = int(re.findall(r'\d+', weap.diceType[0])[0]) if weap.diceType else 0
-            else:
-                dice = int(re.findall(r'\d+', weap.diceType)[0])
-            diceCount = weap.diceCount
-            avgDmg += attackTimes * (0.5 + weap.dmgMod + diceCount * dice / 2)
-            prof = actor.proficiency
-
-        if avgDmg > maxDmg:
-            maxDmg = avgDmg
-            attackWith = weap
-
-    if maxDmg == 0:
+    if features.effect(actor,'Shocking Grasp'):
+        return
+    if (not actor.reaction or actor in getattr(target, "fancy_footwork", set())
+            or not actor.alive or actor.health <= 0 or actor.cc):
+        return
+    distance = actor_to_actor_distance(actor, target, map_obj)
+    weapons = [w for w in actor.weaponList if w.attackType == "Melee"
+               and distance <= w.range / 5]
+    if not weapons or not features.reaction_allowed(actor,map_obj,f"Opportunity attack against {target.name}"):
         return
 
-    rollToHit = [x + int(attackWith.attackMod) + int(prof) for x in rollDice(attackTimes, 20, map_obj)]
-    hits = []
-    for roll in rollToHit:
-        if roll >= int(target.ac):
-            hits.append(2 if roll == 20 + int(attackWith.attackMod) else 1)
-
-    dmg = 0
-    safe_log('\t' + actor.name + ' is taking a reaction against ' + target.name, map_obj)
-    for hit in hits:
+    def average(w):
         if not actor.is_player:
-            dmg += monster_weapon_damage(attackWith, map_obj, hit == 2)
-        else:
-            dmg += rollDice(int(attackWith.diceCount), int(re.findall(r'\d+', attackWith.diceType)[0]), map_obj)[0] + int(attackWith.dmgMod)
-            if hit == 2:
-                dmg += rollDice(int(attackWith.diceCount), int(re.findall(r'\d+', attackWith.diceType)[0]), map_obj)[0]
+            return monster_weapon_average(w)
+        sides = int(re.findall(r"[0-9]+", w.diceType)[0])
+        return w.dmgMod + w.diceCount * (sides + 1) / 2
 
-    if actor.is_player:
-        dmg += actor.classMeleeDmg(hits, dmg)
-
-    takeDmg(actor, target, dmg, map_obj)
     actor.reaction = 0
+    safe_log(f"{actor.name} is taking a reaction against {target.name}", map_obj)
+    resolve_strike(actor, target, max(weapons, key=average), map_obj, reaction=True)

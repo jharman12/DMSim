@@ -2069,6 +2069,10 @@ class CustomGraphicsView(QGraphicsView):
         painter.end()
         return px, min_x, min_y
 
+    def ask_reaction(self, actor, trigger):
+        return QMessageBox.question(self, actor.name, f"Use a reaction for {trigger}?",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) == QMessageBox.Yes
+
     def moveActor(self, actor, newIndex, fp_indices=None):
         index = self.character_objs.index(actor)
         pixmap = self.character_items[index]
@@ -4095,11 +4099,30 @@ class MapWidget(QMainWindow):
         # All area coords (occupied or not) — used for persistent zone coverage
         all_area_coords = [coords[ind] for ind in affectedHexes if 0 <= ind < len(coords)]
 
+        feature = self._selected_feature(self._targeting_bonus)
+        if feature:
+            from engine.features import legal_target
+            if not all_area_coords or not legal_target(
+                    self.actor, self.myEncounter.map, feature.name, all_area_coords[0]):
+                self._map_status.showMessage(f"Choose a valid target for {feature.name}.", 3000)
+                return
+            panel = self.turn_action_panel
+            target = all_area_coords[0]
+            choice = self._bonus_choice if self._targeting_bonus else self.turnChoice
+            label = panel.bonus_targets_label if self._targeting_bonus else panel.targets_label
+            choice.targets = [target]
+            choice.area_coords = [target]
+            label.setText(getattr(arrayCenters[target], 'name', f"Hex {coords.index(target)}"))
+            self._set_target_mode(False)
+            return
+
         targetsHit = [
             coords[ind] for ind in affectedHexes
             if 0 <= ind < len(coords)
             and arrayCenters[coords[ind]] != ''
-            and arrayCenters[coords[ind]] is not self.actor
+            and (arrayCenters[coords[ind]] is not self.actor
+                 or (self.map_view.spellAreaType == 'single'
+                     and (self._targeting_bonus or not self.turn_action_panel.attack_targets.slots)))
         ]
         # Deduplicate: multi-hex actors occupy multiple coords; keep only anchor coord per actor
         seen_actors: set = set()
@@ -4163,6 +4186,31 @@ class MapWidget(QMainWindow):
             self._map_status.showMessage(
                 f"Attack {attacks.active + 1} of {len(attacks.slots)} · Choose a creature on the map.")
 
+    def _selected_feature(self, bonus):
+        panel = self.turn_action_panel
+        name = (panel.bonus_action_dropdown if bonus else panel.action_dropdown).currentText()
+        kind = 'bonus_action' if bonus else 'action'
+        return next((choice for choice in self.turnChoices or ()
+                     if choice.type == 'feature' and choice.action_type == kind
+                     and choice.name == name), None)
+
+    def _configure_feature(self, bonus):
+        feature = self._selected_feature(bonus)
+        self.map_view.feature_name = feature.name if feature else None
+        if not feature:
+            return False
+        from engine.features import target_rule
+        distance, kind = target_rule(feature.name)
+        if feature.name == 'Attack Totem':
+            distance = max((w.range for w in self.actor.weaponList), default=0)
+        view = self.map_view
+        view.spellAreaType = 'single'
+        view.spellDistance = 0
+        view.spellRange = distance / 5
+        view.calcSpellLimit(view.spellRange)
+        self._map_status.showMessage(f"{feature.name} · {kind} · {distance} ft", 3000)
+        return True
+
     def actionChanged(self):
         action = self.turn_action_panel.action_dropdown.currentText()
         if action == 'dash':
@@ -4180,10 +4228,15 @@ class MapWidget(QMainWindow):
             else:
                 self._num_attacks = max(1, int(self.actor.multiAttack.get(action, 1)))
         panel = self.turn_action_panel
-        panel.attack_targets.configure(self._num_attacks if weapon else 0)
+        rays = {'Azure Strike': 2, 'Flurry': 3, 'Scorching Ray':3}.get(action, 0) if getattr(self.actor,'builds',{}) else 0
+        if rays:
+            self._num_attacks = rays
+        panel.attack_targets.configure(self._num_attacks if weapon else rays)
+        if rays:
+            panel.attack_targets.same.setVisible(action != 'Azure Strike')
         for widget in (panel.select_target_button, panel.targets_title_label, panel.targets_label):
-            widget.setVisible(not weapon)
-        if weapon:
+            widget.setVisible(not weapon and not rays)
+        if weapon or rays:
             panel.attack_targets.refresh_rows(self.myEncounter.map.arrayCenters)
         panel.take_turn_button.setText(
             ("Resolve attacks" if self._num_attacks > 1 else "Resolve attack") if weapon else "Take Turn")
@@ -4237,11 +4290,15 @@ class MapWidget(QMainWindow):
         if actor is None:
             return
 
-        configure_preview(self.map_view, actor, action_name, bonus=True)
+        if not self._configure_feature(True):
+            configure_preview(self.map_view, actor, action_name, bonus=True)
         # Build the _bonus_choice object so updateTargets has somewhere to write targets
         matches = [x for x in self.turnChoices if x.name == action_name
                    and getattr(x, 'action_type', 'action') == 'bonus_action']
-        self._bonus_choice = matches[0] if matches else None
+        if not self._bonus_choice or self._bonus_choice.name != action_name:
+            self._bonus_choice = copy.copy(matches[0]) if matches else None
+            if self._bonus_choice:
+                self._bonus_choice.targets = []
 
     def _setup_target_params(self):
         """Configure spell/weapon area parameters on the map view for the current action."""
@@ -4250,7 +4307,8 @@ class MapWidget(QMainWindow):
             return
 
         action = self.turn_action_panel.action_dropdown.currentText()
-        configure_preview(self.map_view, actor, action)
+        if not self._configure_feature(False):
+            configure_preview(self.map_view, actor, action)
         grid = self.myEncounter.map
         moves = calcMoveHexes(actor, grid, type='dash') if action == 'dash' else calcMoveHexes(actor, grid)
         self.map_view.setCurMoveCoords(moves)
@@ -4262,6 +4320,10 @@ class MapWidget(QMainWindow):
             self.turnChoice.moveCoord = currLocation
             dist, new_move_hexes = self.controller.move_actor(self.actor, currLocation, hexIndex)
             self.map_view.setCurMoveCoords(new_move_hexes)
+            if getattr(self.actor, 'builds', None) or any(
+                    getattr(u, 'totem', None) for u in self.myEncounter.totalList):
+                self._refresh_choices()
+                self._action_page_changed(self.turn_action_panel.pages.currentIndex())
 
     def endTurnButton(self):
         self._set_target_mode(False)
@@ -4329,7 +4391,8 @@ class MapWidget(QMainWindow):
                 currLocation = list(self.myEncounter.map.arrayCenters)[hexIndex]
                 self.turnChoice.moveCoord = currLocation
             currAction = self.turn_action_panel.action_dropdown.currentText()
-            choice = next((x for x in self.turnChoices if x.name == currAction), None)
+            choice = next((x for x in self.turnChoices if x.name == currAction
+                           and getattr(x, 'action_type', 'action') == 'action'), None)
             if choice is None:
                 self._map_status.showMessage("Select an action first.", 3000)
                 return
@@ -4337,6 +4400,14 @@ class MapWidget(QMainWindow):
             self.turnChoice.type = choice.type
             self.turnChoice.name = currAction
             attacks = self.turn_action_panel.attack_targets
+            if currAction == 'Azure Strike' and len(attacks.assigned) == 2:
+                from engine.features import nearby
+                grid = self.myEncounter.map
+                first, second = (grid.arrayCenters.get(c) for c in attacks.assigned)
+                if not first or not second or first is second or not nearby(first,second,grid,30):
+                    self._map_status.showMessage("Choose distinct targets within 30 ft of each other.", 4000)
+                    attacks.edit(1)
+                    return
             if attacks.slots and len(attacks.assigned) not in (1, len(attacks.slots)):
                 attacks.edit(attacks.slots.index(None))
                 return
@@ -4366,14 +4437,14 @@ class MapWidget(QMainWindow):
             self._set_target_mode(False)
             # Snapshot actor position before the action so we can measure distance moved
             pre_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
-            self.controller.take_action(self.actor, self.turnChoice)
+            if not self._resolve_choice(self.turnChoice):
+                return
             # Reduce speed by distance the actor moved during the action
             post_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
             if pre_index is not None and post_index is not None and pre_index != post_index:
-                dist = _bfs_cost_from(pre_index, self.myEncounter.map).get(post_index, 0)
+                dist = self.myEncounter.map.movement_cost(self.actor, pre_index, post_index)
                 self.actor.speed = max(0, self.actor.speed - dist * 5)
             self.actor.hasAction = False
-            self.turn_action_panel.status.refresh(self.actor)
             self._action_used = True
             self.turn_action_panel.attack_targets.setEnabled(False)
             self.turn_action_panel.take_turn_button.setEnabled(False)
@@ -4384,8 +4455,7 @@ class MapWidget(QMainWindow):
             self.map_view.loadFromEncounter(self.myEncounter)
             newMoveHexes = calcMoveHexes(self.actor, self.myEncounter.map)
             self.map_view.setCurMoveCoords(newMoveHexes)
-            # One-spell rule: if action was a level 1+ spell, disable bonus action spells
-            self._apply_one_spell_rule()
+            self._refresh_choices()
 
     @staticmethod
     def _target_name_plural(n: int) -> str:
@@ -4409,15 +4479,17 @@ class MapWidget(QMainWindow):
                        and getattr(x, 'action_type', 'action') == 'bonus_action']
             if not matches:
                 return
-            bonus_choice = matches[0]
+            bonus_choice = copy.copy(matches[0])
+            bonus_choice.targets = []
         if hexIndex is not None:
             currLocation = list(self.myEncounter.map.arrayCenters)[hexIndex]
             bonus_choice.moveCoord = currLocation
         pre_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
-        self.controller.take_action(self.actor, bonus_choice)
+        if not self._resolve_choice(bonus_choice):
+            return
         post_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
         if pre_index is not None and post_index is not None and pre_index != post_index:
-            dist = _bfs_cost_from(pre_index, self.myEncounter.map).get(post_index, 0)
+            dist = self.myEncounter.map.movement_cost(self.actor, pre_index, post_index)
             self.actor.speed = max(0, self.actor.speed - dist * 5)
         self.actor.hasBonusAction = False
         self.turn_action_panel.status.refresh(self.actor)
@@ -4432,8 +4504,53 @@ class MapWidget(QMainWindow):
         self.map_view.loadFromEncounter(self.myEncounter)
         newMoveHexes = calcMoveHexes(self.actor, self.myEncounter.map)
         self.map_view.setCurMoveCoords(newMoveHexes)
-        # One-spell rule: if bonus action was a spell, restrict action dropdown to cantrips/non-spells
-        self._apply_one_spell_rule()
+        self._refresh_choices()
+
+    def _resolve_choice(self, choice):
+        if choice.type == 'feature':
+            from engine.features import target_rule
+            if target_rule(choice.name)[1] == 'self':
+                from engine.size_utils import get_actor_anchor
+                choice.targets = [get_actor_anchor(self.actor, self.myEncounter.map)]
+        if not self.controller.take_action(self.actor, choice):
+            self._map_status.showMessage(f"{choice.name} unavailable. Check target, range and resources.", 5000)
+            return False
+        return True
+
+    def _refresh_choices(self):
+        """Keep in-progress attack assignments while updating the remaining budget."""
+        from engine.combat import available_actions
+        panel = self.turn_action_panel
+        panel.status.refresh(self.actor)
+        self._action_used = not self.actor.hasAction
+        self._bonus_action_used = not self.actor.hasBonusAction
+        self.turnChoices, _ = available_actions(self.actor, self.myEncounter.map)
+        for bonus, combo, used in ((False, panel.action_dropdown, self._action_used),
+                                   (True, panel.bonus_action_dropdown, self._bonus_action_used)):
+            if used:
+                if bonus:
+                    panel.enable_bonus(False)
+                continue
+            kind = 'bonus_action' if bonus else 'action'
+            names = [c.name for c in self.turnChoices if c.action_type == kind]
+            for name in names:
+                if combo.findText(name) < 0:
+                    combo.addItemToGroup(name, data=name)
+            for i in range(combo.count()):
+                if not combo.isHeader(i):
+                    combo.model.item(i).setEnabled(combo.itemText(i) in names)
+            if combo.currentText() not in names:
+                combo.setCurrentIndex(combo.findText(names[0]) if names else -1)
+                self._set_target_mode(False)
+            if bonus:
+                panel._has_bonus = bool(names)
+                panel.pages.setTabEnabled(1, bool(names))
+                panel.enable_bonus(bool(names))
+            else:
+                panel.take_turn_button.setEnabled(bool(names))
+                if panel.attack_targets.active is not None and panel.attack_targets.assigned:
+                    panel.pages.setCurrentIndex(0)
+                    self._sync_attacks()
 
     def _apply_one_spell_rule(self):
         """Enforce D&D 5e one-spell-per-turn rule between actions and bonus actions."""
@@ -4502,6 +4619,7 @@ class MapWidget(QMainWindow):
 
     def bonusActionChanged(self, text):
         panel = self.turn_action_panel
+        self._bonus_choice = None
         if panel.pages.currentIndex() == 1 and text and text != "—":
             panel.bonus_targets_label.clear()
             self._action_page_changed(1)

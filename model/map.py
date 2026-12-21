@@ -54,72 +54,134 @@ class Map:
         state.pop('_terrain_distances', None)
         return state
 
-    def moveActor(self, mover, coord, *, budget_hexes=None):
-        """Validate the entire move before changing the board. Return success."""
+    def _walk_path(self, mover, start, destination, limit):
+        """Shortest affordable route. Every occupied hex must clear terrain."""
+        from collections import deque
+        from engine.size_utils import get_size_cat, compute_footprint
+        size = get_size_cat(mover)
+        enemies = self.enemy if mover in self.party else self.party
+        queue = deque([(start, 0)])
+        parent = {start: None}
+        while queue:
+            current, cost = queue.popleft()
+            if current == destination:
+                route = []
+                while current != start:
+                    route.append(current)
+                    current = parent[current]
+                return route[::-1]
+            if cost >= limit:
+                continue
+            for index in self._neighbors_of(current):
+                step = self._coord_list[index]
+                if step in parent:
+                    continue
+                cells = compute_footprint(step, size, self)
+                if any(c in self.walls or self.arrayCenters[c] in enemies for c in cells):
+                    continue
+                parent[step] = current
+                queue.append((step, cost + 1))
+        return None
+
+    def _leave_reach(self, mover, departing, entering):
+        """Offer reactions before the exact step that leaves melee reach."""
+        from engine.size_utils import get_actor_footprint_coords
+        enemies = self.enemy if mover in self.party else self.party
+        for threat in enemies:
+            if not getattr(threat, "reaction", False) or not threat.alive:
+                continue
+            reach = max((w.range for w in threat.weaponList if w.attackType == "Melee"), default=0)
+            if not reach:
+                continue
+            footprint = get_actor_footprint_coords(threat, self)
+
+            def within(cells):
+                return any(self.distanceCalc(self._coord_idx[a], self._coord_idx[b]) * 5 <= reach
+                           for a in footprint for b in cells)
+
+            if within(departing) and not within(entering):
+                takeReaction(threat, self, mover)
+                if not mover.alive or mover.health <= 0:
+                    break
+
+    def moveActor(self, mover, coord, *, budget_hexes=None, movement="walk"):
+        """Validate the route before stepping. Forced moves and teleports never provoke."""
+        from engine import forms
         from engine.size_utils import get_size_cat, compute_footprint, get_actor_anchor
-
-        size_cat = get_size_cat(mover)
-
-        moverCoord = get_actor_anchor(mover, self)
-        if moverCoord is None or coord not in self._coord_idx:
+        if movement not in ("walk", "forced", "teleport"):
+            raise ValueError("Unknown movement type")
+        origin = get_actor_anchor(mover, self)
+        if origin is None or coord not in self._coord_idx:
             return False
-        moverIndex = self._coord_idx[moverCoord]
-        coordIndex = self._coord_idx[coord]
+        size = get_size_cat(mover)
         if budget_hexes is None:
             budget_hexes = int(mover.speed / 5)
-        distance = self.distanceCalc(moverIndex, coordIndex)
-        if distance > budget_hexes:
+        destination = compute_footprint(coord, size, self)
+        if any(c in self.walls or self.arrayCenters[c] not in ("", mover) for c in destination):
             return False
-        new_footprint = compute_footprint(coord, size_cat, self)
-        walls = getattr(self, 'walls', ())
-        for c in new_footprint:
-            occupant = self.arrayCenters.get(c)
-            if c in walls or (occupant != '' and occupant is not mover):
-                return False
+        route = ([coord] if movement == "teleport"
+                 else self._walk_path(mover, origin, coord, budget_hexes))
+        if route is None:
+            return False
 
-        if size_cat in ('Tiny', 'Small', 'Medium'):
-            self.arrayCenters[moverCoord] = ''
-        else:
-            for c, occupant in self.arrayCenters.items():
-                if occupant is mover:
-                    self.arrayCenters[c] = ''
-        neighbors = self.neighbors(moverCoord)
-        dprint(neighbors)
+        cells = [c for c, occupant in self.arrayCenters.items() if occupant is mover]
+        # Friendly pass-through is permitted, but never overwrite a token
+        # permanently or stop on its occupied hex if the mover drops.
+        covered = {}
+        last_open = origin
+        moved = 0
+        for step in route:
+            entering = compute_footprint(step, size, self)
+            if movement == "walk" and not forms.disengaged(mover):
+                self._leave_reach(mover, cells, entering)
+                if not getattr(mover, "alive", True) or getattr(mover, "health", 1) <= 0:
+                    break
+            for c in cells:
+                self.arrayCenters[c] = covered.get(c, "")
+            covered = {c: self.arrayCenters[c] for c in entering if self.arrayCenters[c] != ""}
+            for c in entering:
+                self.arrayCenters[c] = mover
+            cells = entering
+            mover._anchor_coord = step
+            moved += 1
+            if not covered:
+                last_open = step
+            if movement == "walk":
+                forms.movement(mover, self)
+            else:
+                from engine import traps
+                traps.movement(mover, self)
+            if mover._anchor_coord != step:
+                # A trap has already relocated the token. Never resume the old path.
+                for c, token in covered.items():
+                    if self.arrayCenters[c] == "":
+                        self.arrayCenters[c] = token
+                last_open = mover._anchor_coord
+                cells = compute_footprint(last_open, size, self)
+                covered = {}
+                break
+            if (not getattr(mover, "alive", True) or getattr(mover, "health", 1) <= 0
+                    or (movement == "walk" and (mover.speed == 0 or getattr(mover, "restrained", None)))):
+                break
+        if covered:
+            for c in cells:
+                self.arrayCenters[c] = covered.get(c, "")
+            self.repositionActor(mover, last_open)
+            cells = compute_footprint(last_open, size, self)
+        mover.last_walk = (origin, last_open, moved if movement == "walk" else 0)
+        if origin != last_open and self.graphicsViewer is not None:
+            index = self.convertToViewerCoords(last_open)
+            self.graphicsViewer.moveActor(mover, index, [self.convertToViewerCoords(c) for c in cells])
+        return last_open == coord
 
-        dprint('\t\t', mover.name, 'is going from', moverCoord, 'to', coord, 'which is a distance of', distance)
+    def movement_cost(self, actor, start_index, end_index):
+        """Actual walked steps, including detours around walls and large footprints."""
+        from engine.targeting import _bfs_cost_from
+        last = getattr(actor, "last_walk", None)
+        if last and last[:2] == (self._coord_list[start_index], self._coord_list[end_index]):
+            return last[2]
+        return _bfs_cost_from(start_index, self).get(end_index, 0)
 
-        # --- Place actor in new footprint hexes ---
-        for c in new_footprint:
-            self.arrayCenters[c] = mover
-        mover._anchor_coord = coord
-
-        self.printCurrMap()
-        if moverCoord != coord:
-            reacted: set = set()
-            if mover in self.party:
-                for neig in neighbors:
-                    actor = self.arrayCenters[self._coord_list[neig]]
-                    if actor in self.enemy and actor.reaction and id(actor) not in reacted:
-                        reactDis = self.distanceCalc(neig, coordIndex)
-                        if reactDis >= 2:
-                            reacted.add(id(actor))
-                            dprint('youre enemyList', actor.name, 'and you should be able to react')
-                            takeReaction(actor, self, mover)
-            if mover in self.enemy:
-                for neig in neighbors:
-                    actor = self.arrayCenters[self._coord_list[neig]]
-                    if actor in self.party and actor.reaction and id(actor) not in reacted:
-                        reactDis = self.distanceCalc(neig, coordIndex)
-                        if reactDis >= 2:
-                            reacted.add(id(actor))
-                            dprint('youre partyList', actor.name, 'and you should be able to react')
-                            takeReaction(actor, self, mover)
-            if self.graphicsViewer is not None:
-                newIndex = self.convertToViewerCoords(coord)
-                fp_indices = [self.convertToViewerCoords(c) for c in new_footprint if c in self.arrayCenters]
-                self.graphicsViewer.moveActor(mover, newIndex, fp_indices)
-        return True
-    
     def dashActor(self, mover, targetCoord):
         """Move mover up to double-speed toward targetCoord, following the
         wall-aware BFS path rather than a straight line."""

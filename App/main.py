@@ -1190,6 +1190,11 @@ class EncounterBuilderTab(QWidget):
 
         text += f"DIFFICULTY RATING: {rating_label}\n"
         text += f"  {rating_desc}\n\n"
+        if getattr(encounter_sim,'coverage',None):
+            text += "Simulation assumptions\n"
+            for name,notes in encounter_sim.coverage.items():
+                text += f"  {name} — {notes}\n"
+            text += "\n"
 
         # Win rate
         text += "Win Rate:\n"

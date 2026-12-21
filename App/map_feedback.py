@@ -24,6 +24,11 @@ def hover_text(view, index):
     coord = grid._coord_list[index]
     occupant = grid.arrayCenters[coord]
     parts = []
+    for owner in getattr(grid, 'party', []) + getattr(grid, 'enemy', []):
+        totem = getattr(owner, 'totem', None)
+        if totem and totem.coord == coord:
+            parts.extend([f"{owner.name} · {totem.name}", f"AC {totem.ac} · {totem.health} HP",
+                          f"{totem.remaining} pulses left"])
     if occupant:
         parts.extend([occupant.name, f'{max(0, occupant.health)}/{occupant.maxHealth} HP',
                       conditions(occupant)])
@@ -43,6 +48,10 @@ def hover_text(view, index):
         if view.spellAreaType == 'single':
             if index not in view.spell_index:
                 parts.append('Out of range')
+            elif getattr(view, 'feature_name', None):
+                from engine.features import legal_target
+                parts.append('Valid target' if legal_target(actor, grid, view.feature_name, coord)
+                             else 'Invalid target')
             elif occupant and occupant is not actor:
                 parts.append('Valid target')
             else:
@@ -87,6 +96,16 @@ def paint_tokens(view, painter, scene_rect):
                 if occupant and occupant is not view.curActor:
                     targets.add(id(occupant))
     background = QColor('#111926')
+    if grid:
+        for owner in view.character_objs:
+            totem = getattr(owner, 'totem', None)
+            if totem and totem.coord in grid._coord_idx:
+                center = transform.map(view.arrayCenters[grid._coord_idx[totem.coord]])
+                badge = QRectF(center.x()-10, center.y()-10, 20, 20)
+                painter.setBrush(background)
+                painter.setPen(QPen(QColor('#ffd477'), 2))
+                painter.drawRoundedRect(badge, 5, 5)
+                painter.drawText(badge, Qt.AlignCenter, totem.name[0] + "T")
     for actor, item in zip(view.character_objs, view.character_items):
         scene_bounds = item.sceneBoundingRect()
         if not scene_rect.intersects(scene_bounds) or not item.isVisible():
