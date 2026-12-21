@@ -44,7 +44,7 @@ datas = [
 # ---------------------------------------------------------------------------
 a = Analysis(
     [str(app / 'main.py')],
-    pathex=[str(root), str(app)],
+    pathex=[str(root), str(app), str(root / "actors" / "statReader")],
     binaries=[],
     datas=datas,
     hiddenimports=[
@@ -62,6 +62,7 @@ a = Analysis(
         'PyQt5.sip',
         # Our own modules imported via sys.path tricks
         'app_paths',
+        'textReader',
         'model.map',
         'model.player',
         'model.monster',

@@ -87,6 +87,7 @@ Things to work on:
 
 
 import copy
+import json
 import pickle
 from collections import deque
 
@@ -138,14 +139,37 @@ _ICON_RENDER_PX = 96    # minimum icon storage resolution for sharp zoom-in
 
 def _get_actor_pixmap(actor) -> "QPixmap":
     """Return QPixmap for an actor, falling back to the unknown placeholder."""
-    if actor.Image is None:
-        return QPixmap(_UNKNOWN_IMAGE)
-    full = str(_root) + actor.Image
-    if os.path.exists(full):
-        return QPixmap(full)
-    if os.path.exists(actor.Image):
-        return QPixmap(actor.Image)
-    return QPixmap(_UNKNOWN_IMAGE)
+    image = getattr(actor, "Image", None)
+    if image:
+        for path in (str(_root) + image, image):
+            if os.path.isfile(path):
+                pixmap = QPixmap(path)
+                if not pixmap.isNull():
+                    return pixmap
+
+    # A readable token even when a campaign's portrait files are unavailable.
+    size = _ICON_RENDER_PX
+    token = QPixmap(size, size)
+    token.fill(Qt.transparent)
+    painter = QPainter(token)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setBrush(QColor("#186355" if actor.is_player else "#904735"))
+    painter.setPen(QPen(QColor("#f2ddbb"), 4))
+    painter.drawEllipse(3, 3, size - 6, size - 6)
+    words = actor.name.split()
+    initials = "".join(w[0] for w in words[:2]).upper() or "?"
+    if len(words) == 1:
+        initials = words[0][:2].upper()
+    if len(words) > 1 and words[-1].isdigit():
+        initials = initials[0] + words[-1]
+    font = QFont("Segoe UI")
+    font.setBold(True)
+    font.setPixelSize(38 if len(initials) <= 2 else 26)
+    painter.setFont(font)
+    painter.setPen(Qt.white)
+    painter.drawText(token.rect(), Qt.AlignCenter, initials)
+    painter.end()
+    return token
 
 
 class TextScale:
@@ -293,20 +317,20 @@ class CustomGraphicsView(QGraphicsView):
         tbl.setContentsMargins(6, 4, 6, 4)
         tbl.setSpacing(6)
 
-        self._wall_create_btn = QPushButton("➕ Create")
+        self._wall_create_btn = QPushButton("Create")
         self._wall_create_btn.setCheckable(True)
         self._wall_create_btn.setChecked(True)
         self._wall_create_btn.setStyleSheet(
             "QPushButton { color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; }"
             "QPushButton:checked { background-color: #1a6a1a; color: #ffffff; border: 2px solid #44cc44; }"
         )
-        self._wall_delete_btn = QPushButton("🗑 Delete")
+        self._wall_delete_btn = QPushButton("Delete")
         self._wall_delete_btn.setCheckable(True)
         self._wall_delete_btn.setStyleSheet(
             "QPushButton { color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; }"
             "QPushButton:checked { background-color: #7a1a1a; color: #ffffff; border: 2px solid #ff4444; }"
         )
-        self._wall_edit_btn = QPushButton("✏ Edit")
+        self._wall_edit_btn = QPushButton("Edit")
         self._wall_edit_btn.setCheckable(True)
         self._wall_edit_btn.setStyleSheet(
             "QPushButton { color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; }"
@@ -341,14 +365,14 @@ class CustomGraphicsView(QGraphicsView):
         ftbl.setContentsMargins(6, 4, 6, 4)
         ftbl.setSpacing(6)
 
-        self._fog_create_btn = QPushButton("➕ Create")
+        self._fog_create_btn = QPushButton("Create")
         self._fog_create_btn.setCheckable(True)
         self._fog_create_btn.setChecked(True)
         self._fog_create_btn.setStyleSheet(
             "QPushButton { color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; }"
             "QPushButton:checked { background-color: #1a6a1a; color: #ffffff; border: 2px solid #44cc44; }"
         )
-        self._fog_delete_btn = QPushButton("🗑 Delete")
+        self._fog_delete_btn = QPushButton("Delete")
         self._fog_delete_btn.setCheckable(True)
         self._fog_delete_btn.setStyleSheet(
             "QPushButton { color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; }"
@@ -391,11 +415,11 @@ class CustomGraphicsView(QGraphicsView):
             "QPushButton { color: #eee; border: 1px solid #555; border-radius: 4px; padding: 3px 8px; }"
             "QPushButton:checked { background-color: #1a6fa8; color: #fff; border: 2px solid #4ab0ff; }"
         )
-        self._dist_path_btn = QPushButton("🗺 Pathing")
+        self._dist_path_btn = QPushButton("Pathing")
         self._dist_path_btn.setCheckable(True)
         self._dist_path_btn.setChecked(True)
         self._dist_path_btn.setStyleSheet(_btn_ss)
-        self._dist_line_btn = QPushButton("📐 Straight Line")
+        self._dist_line_btn = QPushButton("Straight Line")
         self._dist_line_btn.setCheckable(True)
         self._dist_line_btn.setStyleSheet(_btn_ss)
         self._dist_path_btn.clicked.connect(self._dist_use_pathing)
@@ -448,7 +472,7 @@ class CustomGraphicsView(QGraphicsView):
             QPainter.Antialiasing
             | QPainter.SmoothPixmapTransform
         )
-        self.defaultFill = QColor(0, 0, 255, 50)
+        self.defaultFill = QColor(22, 48, 72, 20)
         self.moveFill = QColor(0, 255, 0, 50)
         self.coneFill = QColor(255, 0, 0, 50)
         self.wallFill = QColor(80, 50, 20, 220)   # dark brown — always on top
@@ -1353,7 +1377,7 @@ class CustomGraphicsView(QGraphicsView):
             prev_div.setStyleSheet("color: #444;")
             outer.addWidget(prev_div)
 
-            prev_btn = QPushButton("🕐 Show Previous Turn")
+            prev_btn = QPushButton("Show Previous Turn")
             prev_btn.setCheckable(True)
             prev_btn.setStyleSheet("""
                 QPushButton {
@@ -1382,7 +1406,7 @@ class CustomGraphicsView(QGraphicsView):
         stats_div.setStyleSheet("color: #444;")
         outer.addWidget(stats_div)
 
-        set_stats_btn = QPushButton("⚙️ Set Stats")
+        set_stats_btn = QPushButton("Set Stats")
         set_stats_btn.setStyleSheet("""
             QPushButton {
                 background: #2a2a3a; color: #aaddff; border: 1px solid #446688;
@@ -1425,9 +1449,11 @@ class CustomGraphicsView(QGraphicsView):
     def setMapPixmap(self, pixmap):
         if self.map_item is not None:
             self.scene.removeItem(self.map_item)
+        self._auto_fit = True
         self._original_map_pixmap = pixmap          # keep full-res source
         self.map_item = self.scene.addPixmap(pixmap)
         self.map_item.setZValue(0)
+        self.setSceneRect(self.map_item.sceneBoundingRect())
         self.map_item.setTransformationMode(Qt.SmoothTransformation)
 
     def addCharacterPixmap(self, pixmap, character):
@@ -1474,7 +1500,15 @@ class CustomGraphicsView(QGraphicsView):
         for item in self.hex_items:
             item.setPen(pen)
 
+    def fit_map(self):
+        self._auto_fit = True
+        rect = self.sceneRect()
+        self.fitInView(rect, Qt.KeepAspectRatio)
+        self.centerOn(rect.center())
+        self._refresh_hex_outlines()
+
     def wheelEvent(self, event):
+        self._auto_fit = False
         zoom_in_factor = 1.15
         zoom_out_factor = 1 / zoom_in_factor
 
@@ -1486,6 +1520,25 @@ class CustomGraphicsView(QGraphicsView):
         self.scale(zoom_factor, zoom_factor)
         self._refresh_hex_outlines()
         event.accept()
+
+    def _select_target_at(self, point):
+        if self.spellAreaType == 'single':
+            # Resolve clicks independently of hover events. A repeated click
+            # may arrive without mouse movement between attacks.
+            index = self._scene_pos_to_hex_idx(self.mapToScene(point))
+            if index is not None and index in self.spell_index:
+                self.affectedSaved.emit([index])
+        elif self.affected is not None:
+            self.affectedSaved.emit(self.affected)
+
+    def mouseDoubleClickEvent(self, event):
+        # Qt replaces the second press of a rapid pair with a double-click.
+        if (event.button() == Qt.LeftButton and self.spellAreaCheck
+                and self.spellAreaType == 'single' and not self._pre_encounter):
+            self._select_target_at(event.pos())
+            event.accept()
+            return
+        super().mouseDoubleClickEvent(event)
 
     def mousePressEvent(self, event):
         super().mousePressEvent(event)
@@ -1606,9 +1659,8 @@ class CustomGraphicsView(QGraphicsView):
                         self.fog_changed.emit(set(self._fog_indices))
                 return
 
-            if self.spellAreaCheck != None and self.affected != None:
-                self.affectedSaved.emit(self.affected)
-                # updateTargets handler will deactivate target mode via _set_target_mode
+            if self.spellAreaCheck:
+                self._select_target_at(event.pos())
 
             # ── Pre-encounter: single-actor drag or multi-group drag ──────────────
             if self._pre_encounter:
@@ -1654,6 +1706,8 @@ class CustomGraphicsView(QGraphicsView):
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
+        if getattr(self, "_auto_fit", False):
+            self.fit_map()
         if self._dist_label.isVisible():
             self._position_dist_label()
         if self._wall_toolbar.isVisible():
@@ -2171,9 +2225,9 @@ class CustomGraphicsView(QGraphicsView):
     
     def calcSpellLimit(self, spellRange):
         actor_hex = self.getCurActorHexIndex()
-        arrayCenters = self.encounter.map.arrayCenters
-        hexInRange = [list(arrayCenters).index(coord) for coord in arrayCenters 
-                      if self.encounter.map.distanceCalc(actor_hex, list(arrayCenters).index(coord)) <= spellRange]
+        grid = self.encounter.map
+        hexInRange = [i for i in range(len(grid.arrayCenters))
+                      if grid.distanceCalc(actor_hex, i) <= spellRange]
         self.build_spell_tree(hexInRange)
     def getLineHexes(self, distance_hexes, mouse_pos):
         
@@ -2308,12 +2362,10 @@ class CustomGraphicsView(QGraphicsView):
         self.hex_centers_base = [(c.x(), c.y()) for c in self.arrayCenters]
         self.hex_tree = spatial.KDTree(self.hex_centers_base)
 
-        # Testing changing colors
-        fill_color = QColor(0, 0, 255, 50) 
-        hexLength = len(self.hex_items)
-        allHexIndexes =  [ int(x) for x in np.linspace(0, hexLength-1, hexLength)]
-        
-        self.setHexColors(fill_color, allHexIndexes)
+        # The staggered last row can extend past the art. Include those
+        # legacy cells in Fit map so that edge tokens stay reachable.
+        self.setSceneRect(self.map_item.sceneBoundingRect().adjusted(-r, -r, r, r))
+        self.setHexColors(self.defaultFill, range(len(self.hex_items)))
 
         # Restore fog overlays on the new hex grid
         self._reapply_fog()
@@ -2457,6 +2509,8 @@ class CustomGraphicsView(QGraphicsView):
         
         self.removeAllActors()
         for player in myEncounter.totalList:
+            if player not in myEncounter.sortedInitList:
+                continue  # Removed combatants remain in totalList for the damage summary.
             px = _get_actor_pixmap(player)
             self.addCharacterPixmap(px, player)
         
@@ -2464,7 +2518,8 @@ class CustomGraphicsView(QGraphicsView):
         self.setCharsToHexes()
 
         # set curActor
-        self.curActor = list(myEncounter.sortedInitList)[myEncounter.curTurn]
+        self.curActor = (list(myEncounter.sortedInitList)[myEncounter.curTurn]
+                         if myEncounter.sortedInitList else None)
 
         # Move each actor to their position, passing full footprint for multi-hex actors
         map_obj = myEncounter.map
@@ -2642,7 +2697,7 @@ class PartyHealthWidget(QWidget):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self._cards: dict = {}   # actor.name → PartyHealthCard
+        self._cards: dict = {}   # actor.actor_id → PartyHealthCard
 
         outer = QVBoxLayout(self)
         outer.setContentsMargins(4, 4, 4, 4)
@@ -2670,16 +2725,16 @@ class PartyHealthWidget(QWidget):
             if not getattr(actor, 'is_player', False):
                 continue
             card = PartyHealthCard(actor)
-            self._cards[actor.name] = card
+            self._cards[actor.actor_id] = card
             self._inner.insertWidget(self._inner.count() - 1, card)
 
     def update_actor(self, actor, current: int, maximum: int):
-        card = self._cards.get(actor.name)
+        card = self._cards.get(actor.actor_id)
         if card:
             card.refresh(current, maximum)
 
     def mark_dead(self, actor):
-        card = self._cards.get(actor.name)
+        card = self._cards.get(actor.actor_id)
         if card:
             card.mark_dead()
 
@@ -2699,7 +2754,7 @@ class TurnGroupFrame(QFrame):
             background: {bg}; color: {fg};
             border: {border}; border-radius: 3px;
             text-align: left; padding: 3px 8px;
-            font-size: 20px; font-family: Consolas, monospace; font-weight: bold;
+            font-size: 15px; font-family: Consolas, monospace; font-weight: bold;
         }}
         QPushButton:hover {{ background: #252540; }}
     """
@@ -2833,6 +2888,7 @@ class TurnLogWidget(QWidget):
             self._current_group.add_message(text)
         else:
             lbl = QLabel(text)
+            lbl.setWordWrap(True)
             lbl.setStyleSheet(
                 "color: #aaa; font-size: 18px; font-family: Consolas, monospace;"
                 " background: transparent;"
@@ -2896,7 +2952,7 @@ class TurnOrderWidget(QWidget):
         super().__init__()
         mainLayout = QVBoxLayout()
         mainLayout.setContentsMargins(4, 4, 4, 4)
-        self.box = QGroupBox("Turn Order")
+        self.box = QWidget()
         mainLayout.addWidget(self.box)
         box_layout = QVBoxLayout()
         box_layout.setContentsMargins(4, 4, 4, 4)
@@ -2924,19 +2980,33 @@ class TurnOrderWidget(QWidget):
         # Current turn icon
         self.current_icon = QLabel()
         self.current_icon.setPixmap(placeholder_pix)
-        self.current_icon.setFixedSize(70, 70)
+        self.current_icon.setFixedSize(54, 54)
         self.current_icon.setScaledContents(True)
 
-        layout.addWidget(self.current_icon)
+        self.captions = []
+
+        def add_portrait(icon):
+            column = QVBoxLayout()
+            column.setSpacing(2)
+            column.addWidget(icon, alignment=Qt.AlignCenter)
+            label = QLabel()
+            label.setFixedWidth(86)
+            label.setAlignment(Qt.AlignCenter)
+            label.setStyleSheet("font-size: 13px;")
+            column.addWidget(label)
+            self.captions.append(label)
+            layout.addLayout(column)
+
+        add_portrait(self.current_icon)
 
         # Next 5 turn icons
         self.next_icons = []
         for _ in range(5):
             lbl = QLabel()
             lbl.setPixmap(placeholder_pix)
-            lbl.setFixedSize(60, 60)
+            lbl.setFixedSize(48, 48)
             lbl.setScaledContents(True)
-            layout.addWidget(lbl)
+            add_portrait(lbl)
             self.next_icons.append(lbl)
 
         layout.addStretch()
@@ -2960,7 +3030,7 @@ class TurnActionPanel(QWidget):
     def __init__(self):
         super().__init__()
         self._textScale = None
-        box = QGroupBox("Turn Actions")
+        box = QWidget()
         final_layout = QVBoxLayout()
         final_layout.setContentsMargins(6, 6, 6, 6)
         final_layout.setSpacing(0)
@@ -2972,7 +3042,8 @@ class TurnActionPanel(QWidget):
         # -------------------------------
         # TURN INDICATOR
         # -------------------------------
-        self.turn_label = QLabel("Current Turn: Placeholder")
+        self.turn_label = QLabel("Awaiting initiative")
+        self.turn_label.setWordWrap(True)
         self.turn_label.setAlignment(Qt.AlignCenter)
         main_layout.addWidget(self.turn_label)
 
@@ -2981,11 +3052,11 @@ class TurnActionPanel(QWidget):
         # -------------------------------
         health_layout = QHBoxLayout()
         self.health_bar = QProgressBar()
-        self.health_bar.setValue(100)  # placeholder value
+        self.health_bar.setValue(0)
         self.health_bar.setTextVisible(False)
         health_layout.addWidget(self.health_bar)
 
-        self.health_label = QLabel("100 / 100")  # placeholder health text
+        self.health_label = QLabel("—")
         health_layout.addWidget(self.health_label)
 
         main_layout.addLayout(health_layout)
@@ -3019,7 +3090,7 @@ class TurnActionPanel(QWidget):
         actions_pane_layout.setContentsMargins(0, 0, 0, 0)
         actions_pane_layout.setSpacing(4)
 
-        action_group = QGroupBox("⚔ Action")
+        action_group = QGroupBox("Action")
         action_group.setStyleSheet(
             "QGroupBox { border: 1px solid #555; border-radius: 4px; margin-top: 20px; padding-top: 6px; }"
             "QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 8px; top: -2px; color: #ccc; }"
@@ -3036,7 +3107,7 @@ class TurnActionPanel(QWidget):
         actionBox.addWidget(self.action_dropdown, 1)
         action_group_layout.addLayout(actionBox)
 
-        self.select_target_button = QPushButton("🎯 Select Target")
+        self.select_target_button = QPushButton("Select Target")
         self.select_target_button.setCheckable(True)
         self.select_target_button.setToolTip("Click to enter target-selection mode, then click a hex on the map")
         self.select_target_button.setStyleSheet(
@@ -3053,10 +3124,10 @@ class TurnActionPanel(QWidget):
         action_group_layout.addLayout(targets_layout)
 
         self.move_Action_layout = QHBoxLayout()
-        self.move_input = QPushButton('⬡ Move')
+        self.move_input = QPushButton('Move')
         self.move_input.setToolTip("Move the current actor to the highlighted hex on the map")
         self.move_Action_layout.addWidget(self.move_input)
-        self.take_turn_button = QPushButton("⚔ Take Turn")
+        self.take_turn_button = QPushButton("Take Turn")
         self.take_turn_button.setToolTip("Execute the selected action for the current actor")
         self.take_turn_button.setProperty("class", "primary")
         self.move_Action_layout.addWidget(self.take_turn_button)
@@ -3064,7 +3135,7 @@ class TurnActionPanel(QWidget):
 
         actions_pane_layout.addWidget(action_group, stretch=1)
 
-        bonus_group = QGroupBox("⚡ Bonus Action")
+        bonus_group = QGroupBox("Bonus Action")
         bonus_group.setStyleSheet(
             "QGroupBox { border: 1px solid #6030a0; border-radius: 4px; margin-top: 20px; padding-top: 6px; }"
             "QGroupBox::title { subcontrol-origin: margin; subcontrol-position: top left; left: 8px; top: -2px; color: #c080ff; }"
@@ -3081,7 +3152,7 @@ class TurnActionPanel(QWidget):
         bonusActionBox.addWidget(self.bonus_action_dropdown, 1)
         bonus_group_layout.addLayout(bonusActionBox)
 
-        self.select_bonus_target_button = QPushButton("🎯 Select Bonus Target")
+        self.select_bonus_target_button = QPushButton("Select Bonus Target")
         self.select_bonus_target_button.setCheckable(True)
         self.select_bonus_target_button.setToolTip("Click to enter target-selection mode for the bonus action, then click a hex on the map")
         self.select_bonus_target_button.setStyleSheet(
@@ -3097,7 +3168,7 @@ class TurnActionPanel(QWidget):
         bonus_targets_layout.addWidget(self.bonus_targets_label)
         bonus_group_layout.addLayout(bonus_targets_layout)
 
-        self.bonus_take_turn_button = QPushButton("⚡ Use Bonus Action")
+        self.bonus_take_turn_button = QPushButton("Use Bonus Action")
         self.bonus_take_turn_button.setStyleSheet(
             "QPushButton { background-color: #2a1a3e; color: #c080ff; border: 1px solid #6030a0; "
             "border-radius: 4px; padding: 4px; }"
@@ -3125,7 +3196,7 @@ class TurnActionPanel(QWidget):
         # -------------------------------
         # End Turn button
         # -------------------------------
-        self.endTurnButton = QPushButton('⏩ End Turn')
+        self.endTurnButton = QPushButton('End Turn')
         self.endTurnButton.setToolTip("End the current actor's turn without taking an action")
 
         main_layout.addWidget(self.endTurnButton)
@@ -3267,6 +3338,10 @@ class TurnActionPanel(QWidget):
                 # reconstruct on first call from the actor's initial state if available).
                 max_uses = getattr(actor, '_spell_max_uses', {}).get(spell_name, remaining)
 
+                if max_uses > 12:
+                    uses = "At will" if max_uses >= 9999 else f"{remaining}/{max_uses}"
+                    self.spell_slot_layout.addWidget(QLabel(f"{spell_name} · {uses}"))
+                    continue
                 lbl = QLabel(spell_name)
                 set_font(lbl, self._textScale.size(self._textScale.SM), QFont.Bold)
                 self.spell_slot_layout.addWidget(lbl)
@@ -3297,6 +3372,8 @@ class TurnActionPanel(QWidget):
 
                 row.addStretch()
                 self.spell_slot_layout.addLayout(row)
+
+        self._slot_log_splitter.widget(0).setVisible(self.spell_slot_layout.count() > 0)
 
 
 
@@ -3362,13 +3439,13 @@ class TurnActionPanel(QWidget):
         actions = [x.name for x in action_choices]
         self.action_dropdown.clear()
         # add weapon to actions
-        self.action_dropdown.addHeader('Wepons*******')
+        self.action_dropdown.addHeader('Weapons')
         for weap in actor.weaponList:
             if weap.name in actions:    
                 self.action_dropdown.addItemToGroup(weap.name, data=weap.name)
                 actions.remove(weap.name)
 
-        self.action_dropdown.addHeader('\nSpells*******')
+        self.action_dropdown.addHeader('Spells')
         # add spells to dropdown
         spells = actor.spells  # dictionary of spells
         # Monster spells: {name: [count, spell_dict]}  Player spells: {name: spell_dict}
@@ -3390,7 +3467,7 @@ class TurnActionPanel(QWidget):
                     if spell_name in actions:
                         self.action_dropdown.addItemToGroup(spell_name, data=_spell_dict(spells[spell_name]))
                         actions.remove(spell_name)
-        self.action_dropdown.addHeader('\nOther*******')
+        self.action_dropdown.addHeader('Other')
         for item in actions:
             self.action_dropdown.addItemToGroup(item, data=item)
 
@@ -3398,7 +3475,7 @@ class TurnActionPanel(QWidget):
         self.bonus_action_dropdown.clear()
         b_names = [x.name for x in bonus_choices]
         if b_names:
-            self.bonus_action_dropdown.addHeader('Bonus Spells*******')
+            self.bonus_action_dropdown.addHeader('Bonus spells')
             for spell_name, data in spells.items():
                 if spell_name in b_names:
                     self.bonus_action_dropdown.addItemToGroup(spell_name, data=_spell_dict(spells[spell_name]))
@@ -3614,9 +3691,6 @@ class SecondaryMapWindow(QMainWindow):
         if visible:
             if self._health_dock is None:
                 self._phw = PartyHealthWidget()
-                self._phw.populate(actors)
-                for card in self._phw._cards.values():
-                    card.setEnabled(False)
                 self._health_dock = QDockWidget("Party Health", self)
                 self._health_dock.setAllowedAreas(Qt.AllDockWidgetAreas)
                 self._health_dock.setFeatures(
@@ -3624,6 +3698,9 @@ class SecondaryMapWindow(QMainWindow):
                 )
                 self._health_dock.setWidget(self._phw)
                 self.addDockWidget(Qt.BottomDockWidgetArea, self._health_dock)
+            self._phw.populate(actors)
+            for card in self._phw._cards.values():
+                card.setEnabled(False)
             self._health_dock.setVisible(True)
         else:
             if self._health_dock is not None:
@@ -3731,12 +3808,27 @@ class MapWidget(QMainWindow):
         # ------------------------------------------------------------------
         file_menu = self.menuBar().addMenu("File")
         save_action = QAction("Save Encounter", self)
+        save_action.setShortcut("Ctrl+S")
         save_action.triggered.connect(self.saveEncounter)
         file_menu.addAction(save_action)
+        file_menu.addSeparator()
+        self.save_layout_action = file_menu.addAction("Save Layout…")
+        self.load_layout_action = file_menu.addAction("Load Layout…")
+        self.simulate_layout_action = file_menu.addAction("Simulate prepared map")
+        self.save_layout_action.triggered.connect(self._save_layout)
+        self.load_layout_action.triggered.connect(self._load_layout)
 
-        self.menuBar().addMenu("Edit")
         view_menu = self.menuBar().addMenu("View")
-        self.menuBar().addMenu("Help")
+        guide = self.menuBar().addMenu("Help").addAction("Map and combat controls")
+        guide.triggered.connect(lambda: QMessageBox.information(
+            self, "Map and combat controls",
+            "Before combat, drag tokens to place them. Use Walls and Fog to prepare the scene. "
+            "File → Save Layout keeps the terrain and starting slots for reuse.\n\n"
+            "Scroll to zoom. Ctrl+0 fits the whole map. F5 begins combat. "
+            "Use Control to choose who takes their own actions and Dice for physical rolls.\n\n"
+            "Ctrl+S saves the session. Ctrl+Z restores the latest turn checkpoint. "
+            "Use View to reopen a closed panel."
+        ))
 
         # ------------------------------------------------------------------
         # CENTRAL WIDGET: map toolbar + hex grid view
@@ -3752,79 +3844,43 @@ class MapWidget(QMainWindow):
         map_frame_layout.setContentsMargins(6, 6, 6, 6)
         map_frame_layout.setSpacing(6)
 
-        # ---- Buttons above the map ----
-        top_button_row = QHBoxLayout()
-        top_button_row.setSpacing(10)
-
-        self.distance_button = QPushButton("📏 Distance Calc")
-        self.distance_button.setCheckable(True)
-        self.distance_button.setToolTip(
-            "Click to enter distance mode — click a start hex, then an end hex to measure the path"
+        # A native toolbar can overflow actions into a menu instead of forcing
+        # the combat window wider than the display.
+        self.map_toolbar = QToolBar("Map tools", self)
+        self.map_toolbar.setMovable(False)
+        self.map_toolbar.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.map_toolbar.setStyleSheet(
+            "QToolBar { spacing: 4px; border: 0; padding: 3px; }"
+            "QToolButton { padding: 6px 10px; border-radius: 4px; }"
+            "QToolButton:hover { background-color: rgba(90, 140, 200, 55); }"
+            "QToolButton:checked { background-color: #236397; color: white; }"
         )
-        self.distance_button.setStyleSheet(
-            "QPushButton:checked { background-color: #1a6fa8; color: #ffffff; border: 2px solid #4ab0ff; border-radius: 4px; }"
-        )
-        self.distance_button.clicked.connect(self._toggle_distance_mode)
-        top_button_row.addWidget(self.distance_button)
+        self.addToolBar(self.map_toolbar)
+        view_menu.addAction(self.map_toolbar.toggleViewAction())
 
-        self.wall_button = QPushButton("🧱 Walls")
-        self.wall_button.setCheckable(True)
-        self.wall_button.setToolTip("Click hexes to mark them as impassable walls")
-        self.wall_button.setStyleSheet(
-            "QPushButton:checked { background-color: #7a4a10; color: #ffffff; border: 2px solid #d08030; border-radius: 4px; }"
-        )
-        self.wall_button.clicked.connect(self._toggle_wall_mode)
-        top_button_row.addWidget(self.wall_button)
+        def tool(title, tip, handler, checkable=False):
+            action = self.map_toolbar.addAction(title)
+            action.setCheckable(checkable)
+            action.setToolTip(tip)
+            action.triggered.connect(handler)
+            return action
 
-        self.fog_button = QPushButton("🌫️ Fog")
-        self.fog_button.setCheckable(True)
-        self.fog_button.setToolTip(
-            "Paint fog of war on hexes — hidden on the player display, dim on the DM view"
-        )
-        self.fog_button.setStyleSheet(
-            "QPushButton:checked { background-color: #2a3a4a; color: #ccccdd; border: 2px solid #7799bb; border-radius: 4px; }"
-        )
-        self.fog_button.clicked.connect(self._toggle_fog_mode)
-        top_button_row.addWidget(self.fog_button)
-
-        self.manual_dice_button = QPushButton("🎲 Manual Rollers")
-        self.manual_dice_button.setToolTip(
-            "Choose which actors roll their own physical dice"
-        )
-        self.manual_dice_button.clicked.connect(self.openManualRollersDialog)
-        top_button_row.addWidget(self.manual_dice_button)
-
-        self.manual_actions_button = QPushButton("🎮 Manual Actions")
-        self.manual_actions_button.setToolTip(
-            "Choose which actors have their actions controlled by you (vs. the AI)"
-        )
-        self.manual_actions_button.clicked.connect(self.openManualActionsDialog)
-        top_button_row.addWidget(self.manual_actions_button)
-
-        top_button_row.addStretch(1)
-
-        self.player_view_button = QPushButton("🖥️ Player View")
-        self.player_view_button.setCheckable(True)
-        self.player_view_button.setToolTip(
-            "Open a read-only map window to show players on a second monitor"
-        )
-        self.player_view_button.setStyleSheet(
-            "QPushButton:checked { background-color: #2a4a8a; color: #ffffff; border: 2px solid #6699ff; border-radius: 4px; }"
-        )
-        self.player_view_button.clicked.connect(self._toggle_player_view)
-        top_button_row.addWidget(self.player_view_button)
-
-        self.undo_button = QPushButton("↩ Undo Turn")
-        self.undo_button.setToolTip("Undo the last completed turn (Ctrl+Z)")
-        self.undo_button.clicked.connect(self.undoTurn)
-        top_button_row.addWidget(self.undo_button)
-
-        self.damage_tracker_button = QPushButton("📊 Damage")
-        self.damage_tracker_button.setToolTip("Show damage dealt by each player this combat")
-        self.damage_tracker_button.clicked.connect(self._open_damage_tracker)
-        top_button_row.addWidget(self.damage_tracker_button)
-
-        map_frame_layout.addLayout(top_button_row)
+        tool("Fit map", "Show the whole map (Ctrl+0)", lambda: self.map_view.fit_map()).setShortcut("Ctrl+0")
+        self.distance_button = tool("Measure", "Click two hexes to measure the path",
+                                    self._toggle_distance_mode, True)
+        self.wall_button = tool("Walls", "Mark impassable hexes", self._toggle_wall_mode, True)
+        self.fog_button = tool("Fog", "Hide hexes on the player display", self._toggle_fog_mode, True)
+        self.player_view_button = tool("Player view", "Show the map on a second monitor",
+                                       self._toggle_player_view, True)
+        self.map_toolbar.addSeparator()
+        self.manual_dice_button = tool("Dice", "Choose who rolls physical dice",
+                                       self.openManualRollersDialog)
+        self.manual_actions_button = tool("Control", "Choose who controls each actor",
+                                          self.openManualActionsDialog)
+        self.damage_tracker_button = tool("Damage", "Show damage dealt by each player",
+                                          self._open_damage_tracker)
+        self.undo_button = tool("Undo turn", "Return to the last turn checkpoint (Ctrl+Z)",
+                                self.undoTurn)
 
         # ---- Map view ----
         self.map_view = CustomGraphicsView(self.myEncounter)
@@ -3837,7 +3893,7 @@ class MapWidget(QMainWindow):
         self.map_view.affectedSaved.connect(self.updateTargets)
 
         # ---- Start button at bottom of central area ----
-        self.start_button = QPushButton("▶ Start Encounter")
+        self.start_button = QPushButton("Start encounter   F5")
         self.start_button.setFixedHeight(40)
         self.start_button.setToolTip("Begin the combat encounter (F5)")
         self.start_button.setProperty("class", "primary")
@@ -3848,7 +3904,7 @@ class MapWidget(QMainWindow):
 
         # ---- Status bar ----
         self._map_status = self.statusBar()
-        self._map_status.showMessage("Place actors on the map, then click ▶ Start Encounter")
+        self._map_status.showMessage("Place actors, then press F5 to begin combat.")
 
         # ---- Keyboard shortcuts ----
         from PyQt5.QtWidgets import QShortcut
@@ -3865,6 +3921,7 @@ class MapWidget(QMainWindow):
         if pixmap.isNull():
             pixmap = QPixmap(_DEFAULT_MAP)
         self.map_view.setMapPixmap(pixmap)
+        QTimer.singleShot(0, self.map_view.fit_map)
 
         for player in self.myEncounter.totalList:
             px = _get_actor_pixmap(player)
@@ -3873,6 +3930,8 @@ class MapWidget(QMainWindow):
         num_vertical_grids = int(self.myEncounter.numHexes)
         map_rect = self.map_view.map_item.boundingRect()
         self.map_view.drawHexGrid(num_vertical_grids, map_rect)
+        self._map_status.addPermanentWidget(QLabel(
+            f"Density {num_vertical_grids}  ·  {len(self.map_view.hex_items):,} hexes"))
         self.map_view._map_obj_ref = getattr(self.myEncounter, 'map', None)
 
         self.undo_stack = deque(maxlen=20)
@@ -3923,8 +3982,15 @@ class MapWidget(QMainWindow):
         _action_scroll.setStyleSheet("QScrollArea { border: none; }")
 
         action_dock = QDockWidget("Turn Actions", self)
+        self._action_dock = action_dock
         action_dock.setObjectName("TurnActionsDock")
-        action_dock.setWidget(_action_scroll)
+        # Keep End turn reachable even on a laptop with the actions scrolled.
+        action_body = QWidget()
+        action_layout = QVBoxLayout(action_body)
+        action_layout.setContentsMargins(0, 0, 0, 0)
+        action_layout.addWidget(_action_scroll, 1)
+        action_layout.addWidget(self.turn_action_panel.endTurnButton)
+        action_dock.setWidget(action_body)
         action_dock.setAllowedAreas(Qt.AllDockWidgetAreas)
         action_dock.setFeatures(
             QDockWidget.DockWidgetMovable |
@@ -3954,7 +4020,7 @@ class MapWidget(QMainWindow):
             QDockWidget.DockWidgetFloatable |
             QDockWidget.DockWidgetClosable
         )
-        log_dock.setMinimumWidth(200)
+        log_dock.setMinimumWidth(226)
         self.addDockWidget(Qt.LeftDockWidgetArea, log_dock)
         self._log_dock = log_dock
 
@@ -3996,7 +4062,7 @@ class MapWidget(QMainWindow):
 
         self._secondary_map_window = None   # SecondaryMapWindow instance
 
-        # Previous-turn data keyed by actor name: {actor_name: {from_idx, to_idx, serial}}
+        # Previous-turn data keyed by actor ID: {actor_id: {from_idx, to_idx, serial}}
         self._turn_records: dict = {}
         self._current_actor_serial: int = 0  # serial of the currently-running turn
 
@@ -4007,6 +4073,13 @@ class MapWidget(QMainWindow):
         view_menu.addAction(action_dock.toggleViewAction())
         view_menu.addAction(party_health_dock.toggleViewAction())
         view_menu.addAction(log_dock.toggleViewAction())
+        # The map needs room during setup. Combat-only panels are available
+        # through View and open automatically at initiative.
+        action_dock.hide()
+        log_dock.hide()
+        if not self.myEncounter.totalList:
+            for dock in (turn_order_dock, action_dock, party_health_dock, log_dock):
+                dock.hide()
 
         # ------------------------------------------------------------------
         # DAMAGE TRACKER
@@ -4131,7 +4204,7 @@ class MapWidget(QMainWindow):
         if actor is None:
             return
         idx = self._actor_hex_idx(actor)
-        self._turn_records.setdefault(actor.name, {})['from_idx'] = idx
+        self._turn_records.setdefault(actor.actor_id, {})['from_idx'] = idx
         self._current_actor_serial = self._turn_serial
 
     def _record_turn_end(self, actor):
@@ -4139,13 +4212,13 @@ class MapWidget(QMainWindow):
         if actor is None:
             return
         idx = self._actor_hex_idx(actor)
-        rec = self._turn_records.setdefault(actor.name, {})
+        rec = self._turn_records.setdefault(actor.actor_id, {})
         rec['to_idx'] = idx
         rec['serial'] = self._current_actor_serial
 
     def _lookup_turn_record(self, actor) -> dict | None:
         """Return the stored turn record for an actor, or None if no data yet."""
-        return self._turn_records.get(actor.name)
+        return self._turn_records.get(actor.actor_id)
 
     def _highlight_log_entries(self, record: dict):
         """Highlight the turn group for the given actor record."""
@@ -4210,7 +4283,7 @@ class MapWidget(QMainWindow):
         """Return the actor whose turn it currently is, or None."""
         enc = self.myEncounter
         try:
-            return enc.sortedInitList[enc.curTurn % len(enc.sortedInitList)]
+            return list(enc.sortedInitList)[enc.curTurn % len(enc.sortedInitList)]
         except Exception:
             return None
 
@@ -4321,7 +4394,8 @@ class MapWidget(QMainWindow):
                     self.map_view._fog_indices,
                     parent=None,
                 )
-                self._secondary_map_window.setAttribute(Qt.WA_DeleteOnClose, False)
+                self._secondary_map_window.setAttribute(Qt.WA_DeleteOnClose, True)
+                self._secondary_map_window.installEventFilter(self)
                 # Move to second screen if available
                 screens = QApplication.screens()
                 if len(screens) > 1:
@@ -4330,10 +4404,6 @@ class MapWidget(QMainWindow):
                     self._secondary_map_window.showMaximized()
                 else:
                     self._secondary_map_window.show()
-                # Uncheck button when user closes the window manually
-                self._secondary_map_window.destroyed.connect(
-                    lambda: self.player_view_button.setChecked(False)
-                )
                 # Restore previously-toggled player screen widgets
                 if self._party_health_on_player:
                     actors = list(self.myEncounter.totalList)
@@ -4369,6 +4439,7 @@ class MapWidget(QMainWindow):
         Called after loading a saved encounter so the painted wall colours are
         restored to match the pickled map.walls set.
         """
+        self.map_view._wall_hex_colors = {}
         if not self.map_view.hex_centers_base or not map_obj.walls:
             return
         if not hasattr(map_obj, '_coord_idx'):
@@ -4398,6 +4469,7 @@ class MapWidget(QMainWindow):
                 if color_str and color_str != '#707070':
                     fill = QColor(color_str)
                     fill.setAlpha(220)
+                    self.map_view._wall_hex_colors[idx] = fill
                     self.map_view.setHexColors(fill, [idx])
                 else:
                     self.map_view.setHexColors(default_wall_fill, [idx])
@@ -4478,205 +4550,302 @@ class MapWidget(QMainWindow):
 
     # ------------------------------------------------------------------
 
-    def saveEncounter(self):
-        """Pickle the current encounter state to a .dmsave file chosen by the user."""
+    def _set_preparation(self, preparing):
+        if self.map_view._pre_encounter and not preparing:
+            self._action_dock.show()
+            self._log_dock.show()
+        self.map_view._pre_encounter = preparing
+        self.save_layout_action.setEnabled(preparing)
+        self.load_layout_action.setEnabled(preparing)
+        grid = self.myEncounter.map
+        ready = bool(grid.party and grid.enemy)
+        self.simulate_layout_action.setEnabled(preparing and ready)
+        self.start_button.setVisible(preparing)
+        self.start_button.setEnabled(preparing and ready)
+        if preparing and not ready:
+            self.start_button.setText("Preparation only · File → Save Layout")
+            self._map_status.showMessage("Add a party and enemies in the builder to start combat.")
+
+    def _layout_key(self):
+        enc = self.myEncounter
+        return [pathlib.Path(enc.mapImage or _DEFAULT_MAP).name,
+                int(enc.numHexes), len(enc.map._coord_list)]
+
+    def _layout_data(self):
+        """A layout stores terrain and starting slots, never combatant statistics."""
+        from engine.size_utils import get_actor_anchor_index
+        grid = self.myEncounter.map
+        return {
+            'version': 1,
+            'map': self._layout_key(),
+            'fog': sorted(self.map_view._fog_indices),
+            'walls': [[grid._coord_idx[c], grid.wall_data.get(c, {})] for c in sorted(grid.walls)],
+            'slots': {
+                side: {a.name: get_actor_anchor_index(a, grid) for a in getattr(grid, side)}
+                for side in ('party', 'enemy')
+            },
+        }
+
+    def _save_layout(self):
+        from app_paths import atomic_write
         from PyQt5.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getSaveFileName(self, "Save Layout", "", "Map layout (*.layout.json)")
+        if path:
+            try:
+                atomic_write(pathlib.Path(path), json.dumps(self._layout_data(), indent=2).encode())
+                self._map_status.showMessage("Layout saved. Use File → Load Layout on the same map and grid.")
+            except OSError as exc:
+                QMessageBox.warning(self, "Cannot save layout", str(exc))
+
+    def _load_layout(self):
+        from PyQt5.QtWidgets import QFileDialog
+        path, _ = QFileDialog.getOpenFileName(self, "Load Layout", "", "Map layout (*.json)")
+        if path:
+            try:
+                data = json.loads(pathlib.Path(path).read_text(encoding='utf-8'))
+                if QMessageBox.question(self, "Load Layout",
+                        "Replace current walls, fog and starting positions? Your roster will stay the same.",
+                        QMessageBox.Yes | QMessageBox.Cancel, QMessageBox.Cancel) == QMessageBox.Yes:
+                    self._apply_layout(data)
+                    self._map_status.showMessage("Layout loaded. Check starting positions before combat.")
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+                QMessageBox.warning(self, "Cannot load layout", str(exc))
+
+    def _apply_layout(self, data):
+        """Stage placement on a detached copy so a bad layout cannot damage the draft."""
+        from engine.size_utils import compute_footprint, get_size_cat, get_actor_anchor
+        from itertools import chain
+        if not self.map_view._pre_encounter:
+            raise ValueError("Load layouts before combat.")
+        if data['version'] != 1 or data['map'] != self._layout_key():
+            raise ValueError("Open the same map with the same grid size as the saved layout.")
+        state = self._capture_session()
+        grid = state['encounter'].map
+        coords = grid._coord_list
+
+        def checked(i):
+            if type(i) is not int or not 0 <= i < len(coords):
+                raise ValueError("A saved hex is outside this grid.")
+            return i
+
+        state['fog_indices'] = {checked(i) for i in data['fog']}
+        grid.wall_data = {}
+        for i, wall in data['walls']:
+            if (not isinstance(wall, dict)
+                    or not isinstance(wall.get('color', ''), str)
+                    or not QColor(wall.get('color', '#707070')).isValid()
+                    or type(wall.get('destructible', False)) is not bool
+                    or any(wall.get(k) is not None and type(wall[k]) is not int for k in ('hp', 'ac'))):
+                raise ValueError("Invalid wall properties.")
+            grid.wall_data[coords[checked(i)]] = wall
+        grid.walls = set(grid.wall_data)
+        blocked = set(grid.walls)
+        assignments = []
+        for side in ('party', 'enemy'):
+            slots = {name: coords[checked(i)] for name, i in data['slots'][side].items()}
+            actors = getattr(grid, side)
+            # Reserve matching names before assigning remaining slots to new actors.
+            for actor in sorted(actors, key=lambda a: a.name not in slots):
+                preferred = slots.pop(actor.name, None)
+                if preferred is None and slots:
+                    preferred = slots.pop(next(iter(slots)))
+                assignments.append((actor, preferred, get_actor_anchor(actor, grid)))
+
+        grid.arrayCenters = dict.fromkeys(coords, '')
+        for actor, preferred, original in assignments:
+            size = get_size_cat(actor)
+            for anchor in chain((preferred, original), coords):
+                if anchor is None or anchor in blocked:
+                    continue
+                footprint = compute_footprint(anchor, size, grid)
+                if blocked.isdisjoint(footprint):
+                    blocked.update(footprint)
+                    actor._anchor_coord = anchor
+                    for c in footprint:
+                        grid.arrayCenters[c] = actor
+                    break
+            else:
+                raise ValueError(f"No free space for {actor.name}.")
+        self._restore_session(state)
+
+    def _capture_session(self):
+        """Copy gameplay data without detaching the running widget, even on failure."""
+        enc = self.myEncounter
+        memo = {id(ref): None for ref in (
+            enc.graphicsViewer, enc.map.graphicsViewer, enc.map.combatLog
+        ) if ref is not None}
+        panel = self.turn_action_panel
+        return copy.deepcopy({
+            'save_version': 2,
+            'encounter': enc,
+            'turn_serial': self._turn_serial,
+            'oldest_serial': self._oldest_serial,
+            'encounter_started': not self.map_view._pre_encounter,
+            'fog_indices': self.map_view._fog_indices,
+            'manual_actors': self.controller.manual_actors,
+            'turn_records': self._turn_records,
+            'choices': self.turnChoices,
+            'choice': self.turnChoice,
+            'bonus_choice': self._bonus_choice,
+            'target_label': panel.targets_label.text(),
+            'action_name': panel.action_dropdown.currentText(),
+            'bonus_name': panel.bonus_action_dropdown.currentText(),
+        }, memo)
+
+    def saveEncounter(self):
+        """Keep the legacy pickle envelope, with optional UI fields for newer saves."""
+        if getattr(self.myEncounter, '_turn_removed', False):
+            QMessageBox.information(self, "Finish turn",
+                                    "The active combatant has fallen. End the turn before saving.")
+            return
+        from PyQt5.QtWidgets import QFileDialog
+        from app_paths import atomic_write
         filepath, _ = QFileDialog.getSaveFileName(
             self, "Save Encounter", "", "DMSim Save (*.dmsave);;All Files (*)"
         )
         if not filepath:
             return
-
-        # Temporarily strip all PyQt references (same pattern as saveTurnSnapshot)
-        gv = self.myEncounter.graphicsViewer
-        mgv = self.myEncounter.map.graphicsViewer
-        log = self.myEncounter.map.combatLog
-        self.myEncounter.graphicsViewer = None
-        self.myEncounter.map.graphicsViewer = None
-        self.myEncounter.map.combatLog = None
-
         try:
-            save_data = {
-                'encounter': copy.deepcopy(self.myEncounter),
-                'turn_serial': self._turn_serial,
-                'oldest_serial': self._oldest_serial,
-                'encounter_started': not self.start_button.isEnabled(),
-            }
-            with open(filepath, 'wb') as f:
-                pickle.dump(save_data, f)
+            atomic_write(pathlib.Path(filepath), pickle.dumps(self._capture_session()))
             self.turn_action_panel.log(f'💾 Encounter saved to {pathlib.Path(filepath).name}')
         except Exception as e:
             QMessageBox.critical(self, "Save Failed", f"Could not save encounter:\n{e}")
-        finally:
-            self.myEncounter.graphicsViewer = gv
-            self.myEncounter.map.graphicsViewer = mgv
-            self.myEncounter.map.combatLog = log
 
     def restore_from_save(self, save_data: dict):
-        """Restore encounter state from a save_data dict loaded from a .dmsave file."""
-        enc = save_data['encounter']
-        started = save_data.get('encounter_started', True)
+        self.undo_stack.clear()
+        self._restore_session(save_data)
+        # Disk saves have no undo history. The first undo returns to the resume point.
+        if save_data.get('encounter_started', True) and self.actor is not None:
+            self.saveTurnSnapshot()
 
-        # Wire up GUI references on the restored encounter
-        enc.graphicsViewer = self.map_view
-        enc.map.graphicsViewer = self.map_view
-        enc.map.combatLog = self.turn_action_panel.log
-        self.myEncounter = enc
-        self.controller.encounter = enc
-
-        # Restore serial counters
-        self._turn_serial = save_data.get('turn_serial', 1)
-        self._oldest_serial = save_data.get('oldest_serial', 1)
-
-        # Rebuild the map view from restored state
-        self.map_view._map_obj_ref = enc.map
-        self.map_view.loadFromEncounter(enc)
+    def _restore_session(self, state):
+        enc = state['encounter']
+        view, panel = self.map_view, self.turn_action_panel
+        self._set_target_mode(False)
+        enc.graphicsViewer = enc.map.graphicsViewer = view
+        enc.map.combatLog = panel.log
+        self.myEncounter = self.controller.encounter = view.encounter = enc
+        view._map_obj_ref = enc.map
+        self.controller.set_interactive_actors(getattr(enc, 'interactive_actors',
+                                                       self.controller.interactive_actors))
+        self.controller.set_manual_actors(state.get('manual_actors', self.controller.manual_actors))
+        self._turn_records = state.get('turn_records', {})
+        self._turn_serial = state.get('turn_serial', 1)
+        self._current_actor_serial = self._turn_serial
+        self.game_log_widget.prepare_serial(self._turn_serial)
+        for idx in list(view._fog_dm_items):
+            view._remove_fog_hex(idx)
+        for idx in state.get('fog_indices', ()):
+            if idx >= 0:
+                view._add_fog_hex(idx)
+        view.fog_changed.emit(set(view._fog_indices))
+        view.loadFromEncounter(enc)
+        view.setHexColors(view.defaultFill, list(view._wall_indices))
+        view._wall_indices.clear()
         self._restore_wall_visuals(enc.map)
         self.updateTurnOrder()
-        self._rebuild_persistent_zones()
-
-        if started:
-            # Encounter was mid-combat — restore current actor's turn state
-            self.map_view._pre_encounter = False
-            self.turn_action_panel.set_encounter_active(True)
-            self.start_button.setEnabled(False)
-            turns = enc.calcTurn()
-            if turns is not None:
-                self.actor = turns[0]
-                self.turnChoices = turns[2]
-                self.turnChoice = turns[3]
-                self.map_view.setCurTurn(self.actor)
-                self.turn_action_panel.update_turn_panel(self.actor, self.turnChoices, self.turnChoice)
-                self.turn_action_panel.buildSpellSlots(self.actor)
-                newMoveHexes = calcMoveHexes(self.actor, enc.map)
-                self.map_view.setCurMoveCoords(newMoveHexes)
-            self.game_log_widget.set_oldest_accessible(self._oldest_serial)
-            self.game_log_widget.prepare_serial(self._turn_serial)
-        else:
-            # Pre-combat positioning state — allow repositioning, Start Encounter still available
-            self.map_view._pre_encounter = True
-            self.start_button.setEnabled(True)
-            self.turn_action_panel.set_encounter_active(False)
-
         self.party_health_widget.populate(list(enc.totalList))
+        if self._secondary_map_window is not None and self._party_health_on_player:
+            self._secondary_map_window.set_party_health_visible(list(enc.totalList), True)
+        self._rebuild_persistent_zones()
+        started = state.get('encounter_started', True)
+        self._set_preparation(not started)
+        panel.set_encounter_active(False)
+        self.actor = None
+        if not started or not enc.map.party or not enc.map.enemy:
+            return
 
-    def saveTurnSnapshot(self):
-        # Nullify PyQt widgets before deep-copy
-        self.myEncounter.graphicsViewer = None
-        self.myEncounter.map.graphicsViewer = None
-        self.myEncounter.map.combatLog = None
-        snapshot = copy.deepcopy(self.myEncounter)
-        self.myEncounter.graphicsViewer = self.map_view
-        self.myEncounter.map.graphicsViewer = self.map_view
-        self.myEncounter.map.combatLog = self.turn_action_panel.log
-        self.map_view._map_obj_ref = self.myEncounter.map
+        # Repaint the already-entered turn. calcTurn would advance automated turns,
+        # refresh actions and apply hazards a second time.
+        self.actor = list(enc.sortedInitList)[enc.curTurn]
+        self.turnChoices, self.turnChoice = state.get('choices'), state.get('choice')
+        if self.turnChoice is None:
+            # Legacy saves did not include the current action list. The engine's
+            # suggestion builder resets reactions, so run it on an isolated copy.
+            from engine.combat import takeTurn
+            shadow = self._capture_session()['encounter']
+            shadow.map.graphicsViewer = view
+            actor = list(shadow.sortedInitList)[shadow.curTurn]
+            if 'deathSaves' in getattr(actor, 'status', ()):
+                return
+            turns = takeTurn(actor, shadow.map, interactive=True)
+            if turns is None:
+                return
+            self.turnChoices, self.turnChoice = turns[2:]
+        panel.log(f'Current Turn:{enc.curTurn}\n\t{self.actor.name}')
+        panel.set_encounter_active(True)
+        view.setCurTurn(self.actor)
+        # Rebuilding the drop-down emits actionChanged, which normally clears
+        # in-progress selections. Preserve any targets picked before the save.
+        targets = self.turnChoice.targets
+        panel.update_turn_panel(self.actor, self.turnChoices, self.turnChoice)
+        panel.buildSpellSlots(self.actor)
+        for combo, key in ((panel.action_dropdown, 'action_name'),
+                           (panel.bonus_action_dropdown, 'bonus_name')):
+            if state.get(key):
+                combo.setCurrentText(state[key])
+        self.turnChoice.targets = targets
+        panel.targets_label.setText(state.get('target_label', ', '.join(map(str, targets))))
+        self._bonus_choice = state.get('bonus_choice')
+        self._action_used = not getattr(self.actor, 'hasAction', True)
+        self._bonus_action_used = not getattr(self.actor, 'hasBonusAction', True)
+        if self._action_used:
+            panel.take_turn_button.setEnabled(False)
+            panel.action_dropdown.setEnabled(False)
+        if self._bonus_action_used:
+            panel.bonus_take_turn_button.setEnabled(False)
+            panel.bonus_action_dropdown.setEnabled(False)
+        self._apply_one_spell_rule()
+        self._refresh_concentration_label()
+        view.setCurMoveCoords(calcMoveHexes(self.actor, enc.map))
 
-        # Track oldest accessible serial when deque is full
-        if len(self.undo_stack) == 20:
-            self._oldest_serial += 1
-            self.game_log_widget.set_oldest_accessible(self._oldest_serial)
-
-        self.undo_stack.append(snapshot)
+    def _prepare_turn_log(self):
         self._turn_serial += 1
         self.game_log_widget.prepare_serial(self._turn_serial)
 
+    def saveTurnSnapshot(self):
+        """Capture after automatic effects resolve, before player input."""
+        self.undo_stack.append(self._capture_session())
+        self._oldest_serial = self.undo_stack[0]['turn_serial']
+        self.game_log_widget.set_oldest_accessible(self._oldest_serial)
+
     def undoTurn(self):
-        if not self.undo_stack:
-            return
-
-        # Truncate the current in-progress turn group then re-log it after restore.
-        # _turn_serial stays the same — we are replaying the same turn.
-        self.game_log_widget.truncate_after_serial(self._turn_serial)
-
-        self.myEncounter = self.undo_stack.pop()
-        self.myEncounter.graphicsViewer = self.map_view
-        self.myEncounter.map.graphicsViewer = self.map_view
-        self.myEncounter.map.combatLog = self.turn_action_panel.log
-        self.map_view._map_obj_ref = self.myEncounter.map
-        self.controller._encounter = self.myEncounter
-
-        self.game_log_widget.prepare_serial(self._turn_serial)
-        self.rebuildFromEncounter(relog_turn_header=True)
+        if self.undo_stack:
+            self._restore_snapshot(self.undo_stack[-1]['turn_serial'])
 
     def _undo_to_serial(self, serial: int):
-        """Undo the encounter back to the start of the given turn serial."""
-        undo_count = self._turn_serial - serial + 1
-        if undo_count <= 0 or undo_count > len(self.undo_stack):
+        if not any(s['turn_serial'] == serial for s in self.undo_stack):
             return
-
         reply = QMessageBox.warning(
             self,
             "Set to Current Turn",
-            f"This will restore the encounter to the state at the start of that turn and "
-            f"remove all log entries after it.\n\nThis cannot be undone. Continue?",
+            "Restore this turn's checkpoint and remove later log entries? "
+            "This cannot be undone.",
             QMessageBox.Yes | QMessageBox.Cancel,
             QMessageBox.Cancel,
         )
-        if reply != QMessageBox.Yes:
-            return
+        if reply == QMessageBox.Yes:
+            self._restore_snapshot(serial)
 
-        # Truncate log to just before this turn
+    def _restore_snapshot(self, serial):
+        while self.undo_stack[-1]['turn_serial'] > serial:
+            self.undo_stack.pop()
         self.game_log_widget.truncate_after_serial(serial)
+        self._restore_session(self.undo_stack.pop())
+        if not self.undo_stack:
+            self._oldest_serial = serial + 1
+            self.game_log_widget.set_oldest_accessible(self._oldest_serial)
 
-        # Pop all snapshots down to the target (silently, without rebuilding)
-        for _ in range(undo_count - 1):
-            if self.undo_stack:
-                self.undo_stack.pop()
-        # _turn_serial becomes `serial` — the restored state IS at serial's turn
-        self._turn_serial = serial
 
-        # Final pop + restore
-        self.myEncounter = self.undo_stack.pop()
-        self.myEncounter.graphicsViewer = self.map_view
-        self.myEncounter.map.graphicsViewer = self.map_view
-        self.myEncounter.map.combatLog = self.turn_action_panel.log
-        self.map_view._map_obj_ref = self.myEncounter.map
-        self.controller._encounter = self.myEncounter
-
-        # Prepare serial so calcTurn re-logs the header into the correct group
-        self.game_log_widget.prepare_serial(serial)
-        self.rebuildFromEncounter(relog_turn_header=True)
-
-    def rebuildFromEncounter(self, relog_turn_header: bool = False):
-        self.map_view.loadFromEncounter(self.myEncounter)
-
-        if relog_turn_header:
-            # Called from undo paths — let calcTurn write the header into the log
-            # so the current group is re-created after truncation.
-            turns = self.myEncounter.calcTurn()
-        else:
-            # Normal rebuild — suppress the header so it isn't double-logged.
-            _noop = lambda *_: None
-            old_log = self.myEncounter.map.combatLog
-            self.myEncounter.map.combatLog = _noop
-            turns = self.myEncounter.calcTurn()
-            self.myEncounter.map.combatLog = old_log
-            
-        if turns != None:
-            self.actor = turns[0]
-            self.turnChoices = turns[2]
-            self.turnChoice = turns[3]
-            self.turn_action_panel.update_turn_panel(self.actor, self.turnChoices, self.turnChoice)
-        self.turn_action_panel.buildSpellSlots(self.actor)
-        self.updateTurnOrder()
-        
-        newMoveHexes = calcMoveHexes(self.actor, self.myEncounter.map)
-        self.map_view.setCurMoveCoords(newMoveHexes)
-
-        # Resync persistent spell zones — clear GUI state then repaint from engine
-        self._rebuild_persistent_zones()
-
-        # Reset action economy
-        self._action_used = False
-        self._bonus_action_used = False
-        self._bonus_choice = None
-        self.turn_action_panel.take_turn_button.setEnabled(True)
-        self.turn_action_panel.action_dropdown.setEnabled(True)
-        self.turn_action_panel.bonus_take_turn_button.setEnabled(True)
-        self.turn_action_panel.bonus_action_dropdown.setEnabled(True)
-
+    def closeEvent(self, event):
+        if self._secondary_map_window is not None:
+            self._secondary_map_window.close()
+        super().closeEvent(event)
 
     def eventFilter(self, obj, event):
+        if event.type() == QEvent.Close and obj is getattr(self, '_secondary_map_window', None):
+            self.player_view_button.setChecked(False)
+            self._secondary_map_window = None
         if event.type() == QEvent.Wheel:
             if QApplication.keyboardModifiers() & Qt.ControlModifier:
                 delta = event.angleDelta().y()
@@ -4703,8 +4872,7 @@ class MapWidget(QMainWindow):
             self.turn_action_panel.buildSpellSlots(self.actor)
 
         # Buttons above map
-        set_font(self.undo_button, self.TextScale.size(self.TextScale.SM))
-        set_font(self.distance_button, self.TextScale.size(self.TextScale.SM))
+        set_font(self.map_toolbar, self.TextScale.size(self.TextScale.SM))
 
     def setAllFonts(self):
         self.turn_order_widget.applyFonts(self.TextScale)
@@ -4713,12 +4881,14 @@ class MapWidget(QMainWindow):
         
     def updateTurnOrder(self):
         encounter = self.myEncounter
-        turnOrder = encounter.sortedInitList
-        curTurn = [encounter.curTurn][0]
+        turnOrder = list(encounter.sortedInitList)
+        if not turnOrder:
+            return
+        curTurn = encounter.curTurn
 
         pixmaps = []
         for i in range(6): # hard set to five for now but this should be length of turn indicator
-            player = list(turnOrder)[curTurn]
+            player = turnOrder[curTurn]
             pixmap = _get_actor_pixmap(player)
 
             if i == 0:
@@ -4732,6 +4902,10 @@ class MapWidget(QMainWindow):
                 Qt.KeepAspectRatio,
                 Qt.SmoothTransformation
             )
+            lbl.setToolTip(player.name)
+            caption = self.turn_order_widget.captions[i]
+            caption.setText(caption.fontMetrics().elidedText(player.name, Qt.ElideMiddle, caption.width()))
+            caption.setToolTip(player.name)
             lbl.setPixmap(scaled)
             pixmaps.append(scaled)
             curTurn += 1
@@ -4753,21 +4927,13 @@ class MapWidget(QMainWindow):
         arrayCenters = self.myEncounter.map.arrayCenters
 
         # All area coords (occupied or not) — used for persistent zone coverage
-        all_area_coords = [coords[ind] for ind in affectedHexes if ind < len(coords)]
-
-        # Only occupied coords, excluding the acting actor (no self-targeting)
-        actor_coord = None
-        if self.actor is not None:
-            for coord, occupant in arrayCenters.items():
-                if occupant == self.actor:
-                    actor_coord = coord
-                    break
+        all_area_coords = [coords[ind] for ind in affectedHexes if 0 <= ind < len(coords)]
 
         targetsHit = [
             coords[ind] for ind in affectedHexes
-            if ind < len(coords)
+            if 0 <= ind < len(coords)
             and arrayCenters[coords[ind]] != ''
-            and coords[ind] != actor_coord
+            and arrayCenters[coords[ind]] is not self.actor
         ]
         # Deduplicate: multi-hex actors occupy multiple coords; keep only anchor coord per actor
         seen_actors: set = set()
@@ -4797,18 +4963,16 @@ class MapWidget(QMainWindow):
                 self.turn_action_panel.log("⚔️ No actors at bonus target location — action will miss.")
             self._set_target_mode(False)
         else:
-            is_weapon_attack = (
-                self.turnChoice is not None
-                and getattr(self.turnChoice, 'type', None) == 'Wdmg'
-            )
-            if is_weapon_attack and self._num_attacks > 1:
-                # Accumulate targets up to the attack count
-                existing = list(self.turnChoice.targets) if self.turnChoice.targets else []
-                for coord in targetsHit:
-                    if coord not in existing:
-                        existing.append(coord)
-                    if len(existing) >= self._num_attacks:
-                        break
+            if self._num_attacks > 1:
+                # One click fills one attack slot. Deduplication only applies
+                # within a single selection, never across separate attacks.
+                if not targetsHit:
+                    self._map_status.showMessage("Choose a creature for this attack.", 3000)
+                    return
+                existing = list(self.turnChoice.targets or [])
+                if len(existing) >= self._num_attacks:
+                    existing.clear()  # Select Target was reopened to retarget.
+                existing.append(targetsHit[0])
                 self.turnChoice.targets = existing
                 self.turnChoice.area_coords = all_area_coords
 
@@ -4820,17 +4984,18 @@ class MapWidget(QMainWindow):
                     if idx < len(assigned):
                         parts.append(f"Attack {idx + 1}: {assigned[idx]}")
                     else:
-                        parts.append(f"Attack {idx + 1}: (select target)")
-                self.turn_action_panel.targets_label.setText(' | '.join(parts))
+                        parts.append(f"Attack {idx + 1}: select a target")
+                self.turn_action_panel.targets_label.setText('\n'.join(parts))
 
                 if len(existing) < self._num_attacks:
                     # More attacks need targets — keep targeting mode on
                     self.map_view.spellAreaCheck = True
                     self.turn_action_panel.select_target_button.setChecked(True)
-                    self.turn_action_panel.log(
-                        f"⚔️ Select target for Attack {len(existing) + 1}..."
-                    )
+                    self._map_status.showMessage(
+                        f"Attack {len(existing) + 1} of {self._num_attacks} · Click the same creature or another target.",
+                        5000)
                     return  # don't deactivate yet
+                self._map_status.clearMessage()
             else:
                 self.turnChoice.targets = targetsHit
                 self.turnChoice.area_coords = all_area_coords
@@ -4848,8 +5013,10 @@ class MapWidget(QMainWindow):
         else:
             self.turn_action_panel.move_input.setEnabled(True)
 
-        # Compute attack count for multi-attack targeting
-        if self.actor is not None and getattr(self.actor, 'is_player', False):
+        # The suggested action can differ from the weapon selected in the UI.
+        # Extra Attack applies only to weapons, never to area spells.
+        if (self.actor is not None and getattr(self.actor, 'is_player', False)
+                and any(w.name == action for w in self.actor.weaponList)):
             self._num_attacks = 1 + getattr(self.actor, 'twoAttacks', 0)
         else:
             self._num_attacks = 1
@@ -5018,26 +5185,27 @@ class MapWidget(QMainWindow):
 
         # Snapshot positions of all actors before end_turn runs automated monster turns
         all_actors_now = list(self.myEncounter.totalList)
-        positions_before = {a.name: self._actor_hex_idx(a) for a in all_actors_now}
+        positions_before = {a.actor_id: self._actor_hex_idx(a) for a in all_actors_now}
         prev_actor = self.actor
 
         # Record end-of-turn state for the current actor before advancing
         self._record_turn_end(self.actor)
 
-        # Save snapshot of the completed turn (= start of next turn state)
-        self.saveTurnSnapshot()
+        self._prepare_turn_log()
         automated_serial = self._turn_serial  # serial active during monster auto-turns
 
         turns = self.controller.end_turn(self.actor)
+        if turns is None:
+            return
 
         # Record turn data for any automated actors that ran during end_turn
         for a in list(self.myEncounter.totalList):
             if a is prev_actor:
                 continue  # already recorded above
-            from_idx = positions_before.get(a.name)
+            from_idx = positions_before.get(a.actor_id)
             to_idx = self._actor_hex_idx(a)
             if from_idx is not None:
-                rec = self._turn_records.setdefault(a.name, {})
+                rec = self._turn_records.setdefault(a.actor_id, {})
                 rec['from_idx'] = from_idx
                 rec['to_idx'] = to_idx
                 rec['serial'] = automated_serial
@@ -5062,8 +5230,11 @@ class MapWidget(QMainWindow):
 
         # Record start-of-turn state for the new actor
         self._record_turn_start(self.actor)
+        self.saveTurnSnapshot()
 
     def takeTurnButton(self):
+        if self._action_used:
+            return
         hexIndex = self.map_view.getCurActorHexIndex()
         if self.turnChoice is not None and self.actor is not None:
             if hexIndex is not None:
@@ -5073,7 +5244,7 @@ class MapWidget(QMainWindow):
             self.turnChoice.type = [x.type for x in self.turnChoices if x.name == currAction][0]
             self.turnChoice.name = currAction
 
-            # Task 47: If multi-attack weapon but only 1 unique target selected, ask to double-up
+            # Keep the one-click shortcut for assigning every attack to one target.
             if (self.turnChoice.type == 'Wdmg'
                     and self._num_attacks > 1
                     and len(self.turnChoice.targets) < self._num_attacks
@@ -5086,7 +5257,7 @@ class MapWidget(QMainWindow):
                     self,
                     "Multi-Attack Target",
                     f"Only 1 target selected for {self._num_attacks} attacks.\n"
-                    f"Attack {self._target_name_plural(self._num_attacks)} at {target_name}?",
+                    f"Attack {target_name} {self._target_name_plural(self._num_attacks)}?",
                     QMessageBox.Yes | QMessageBox.Cancel,
                     QMessageBox.Yes,
                 )
@@ -5095,6 +5266,7 @@ class MapWidget(QMainWindow):
                 # Fill remaining attack slots with the same target
                 self.turnChoice.targets = self.turnChoice.targets * self._num_attacks
 
+            self._set_target_mode(False)
             # Snapshot actor position before the action so we can measure distance moved
             pre_index = get_actor_anchor_index(self.actor, self.myEncounter.map)
             self.controller.take_action(self.actor, self.turnChoice)
@@ -5122,6 +5294,8 @@ class MapWidget(QMainWindow):
 
     def bonusTurnButton(self):
         """Execute the selected bonus action."""
+        if self._bonus_action_used:
+            return
         hexIndex = self.map_view.getCurActorHexIndex()
         if self.turnChoices is None or self.actor is None:
             return
@@ -5210,32 +5384,41 @@ class MapWidget(QMainWindow):
             self.map_view.spellDistance = None
 
     def run_command(self):
+        if not self.start_button.isEnabled():
+            return
         self.turn_action_panel.log('Starting Combat!')
-        self._map_status.showMessage("⚔ Combat started!")
+        self._map_status.showMessage("Combat started")
         # Lock out pre-encounter repositioning and clear any multi-selection
-        self.map_view._pre_encounter = False
+        self._set_preparation(False)
         self.map_view._clear_multi_selection()
-        # Snapshot BEFORE calcTurn so serial 1 covers the first turn header logged below
-        self.saveTurnSnapshot()
+        self._prepare_turn_log()
         turns = self.myEncounter.calcTurn()
-        if turns != None:
-            self.actor = turns[0]
-            self.map_view.setCurTurn(self.actor)
-            self.turnChoices = turns[2]
-            self.turnChoice = turns[3]
-            self.turn_action_panel.update_turn_panel(self.actor, self.turnChoices, self.turnChoice)
-            self.turn_action_panel.buildSpellSlots(self.actor)
+        if turns is None:
+            self.turn_action_panel.set_encounter_active(False)
+            if not self.myEncounter.map.party or not self.myEncounter.map.enemy:
+                self._on_encounter_ended("Party" if self.myEncounter.map.party else "Enemy")
+            else:
+                self._map_status.showMessage("Automated turn limit reached. Check the map and manual controls.")
+            return
+        self.actor = turns[0]
+        self.map_view.setCurTurn(self.actor)
+        self.turnChoices = turns[2]
+        self.turnChoice = turns[3]
+        self.turn_action_panel.update_turn_panel(self.actor, self.turnChoices, self.turnChoice)
+        self.turn_action_panel.buildSpellSlots(self.actor)
+        self.updateTurnOrder()
         # Enable turn controls and lock out the start button
         self.turn_action_panel.set_encounter_active(True)
         self.start_button.setEnabled(False)
         # Record starting position for first actor
         self._record_turn_start(self.actor)
+        self.saveTurnSnapshot()
 
     def testingTheory(self):
         self.myEncounter.preCombat(self.map_view)
         self.myEncounter.map.combatLog = self.turn_action_panel.log
         # Red outline is now managed by setCurTurn — trigger it for the starting actor
-        curActor = list(self.myEncounter.sortedInitList)[self.myEncounter.curTurn]
+        curActor = self._get_current_actor()
         self.map_view.setCurTurn(curActor)
         self.updateTurnOrder()
 
@@ -5244,7 +5427,7 @@ class MapWidget(QMainWindow):
 
         # Enable pre-encounter drag mode so actors can be repositioned before combat
         self.map_view._map_obj_ref = self.myEncounter.map
-        self.map_view._pre_encounter = True
+        self._set_preparation(True)
 
         # Sync any walls that were painted before the map was created
         if self.map_view._wall_indices:

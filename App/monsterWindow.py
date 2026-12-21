@@ -4,10 +4,10 @@ from pathlib import Path
 from PyQt5.QtWidgets import (
     QWidget, QLabel, QLineEdit, QSpinBox, QPushButton,
     QFileDialog, QVBoxLayout, QHBoxLayout, QGroupBox, QListWidget,
-    QMessageBox, QDoubleSpinBox, QTextEdit, QGridLayout, QComboBox, QScrollArea, QDialog
+    QCheckBox, QMessageBox, QDoubleSpinBox, QTextEdit, QGridLayout, QComboBox, QScrollArea, QDialog
 )
 from PyQt5.QtGui import QPixmap, QFont
-from PyQt5.QtCore import Qt
+from PyQt5.QtCore import Qt, QObject, pyqtSignal
 import pathlib
 import sys
 
@@ -15,18 +15,25 @@ _root = pathlib.Path(__file__).parent.parent
 if getattr(sys, 'frozen', False):
     import app_paths as _ap
     _root = _ap.APP_ROOT
+    _data_root = _ap.DATA_ROOT
+else:
+    _data_root = _root
 sys.path.insert(1, str(_root))
 sys.path.insert(2, str(_root / 'actors' / 'statReader'))
 
-from model.monster import Monster
+from app_paths import atomic_write
+from model.monster import catalog_records, catalog_errors
 from textReader import buildMonsterFromString
 
 
-class MonsterStore:
+class MonsterStore(QObject):
+    catalogChanged = pyqtSignal()
+
     def __init__(self, file_path=None):
+        super().__init__()
         if file_path is None:
             # file is at workspace_root/actors/savedObjs/monsters.json
-            file_path = _root / "actors" / "savedObjs" / "monsters.json"
+            file_path = _data_root / "actors" / "savedObjs" / "monsters.json"
 
         self.file_path = Path(file_path)
         self.monsters = {}
@@ -37,45 +44,53 @@ class MonsterStore:
             with open(self.file_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
 
-            if isinstance(data, dict):
-                if "monsters" in data:
-                    val = data["monsters"]
-                    if isinstance(val, dict):
-                        self.monsters = val
-                    elif isinstance(val, list):
-                        # convert list to dict keyed by name
-                        self.monsters = {m.get("name", f"monster_{i}"): m for i, m in enumerate(val)}
-                    else:
-                        self.monsters = {}
-                else:
-                    # assume direct dict of monsters
-                    self.monsters = data
-            elif isinstance(data, list):
-                self.monsters = {m.get("name", f"monster_{i}"): m for i, m in enumerate(data)}
-            else:
-                self.monsters = {}
+            self.monsters = catalog_records(data)
         else:
             self.monsters = {}
+        self.errors = catalog_errors(self.monsters)
+        self.catalogChanged.emit()
 
     def save(self):
-        self.file_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.file_path, "w", encoding="utf-8") as f:
-            json.dump(self.monsters, f, indent=2)
+        self._commit(self.monsters)
+
+    def _commit(self, records):
+        errors = catalog_errors(records)
+        atomic_write(self.file_path, json.dumps(records, indent=2).encode("utf-8"))
+        self.monsters, self.errors = records, errors
+        self.catalogChanged.emit()
+
+    def validation_error(self, name):
+        if name not in self.monsters:
+            return "Unknown monster"
+        return self.errors.get(name, "")
+
+    def get_playable_names(self):
+        return sorted(self.monsters.keys() - self.errors.keys())
 
     def get_names(self):
         return sorted(self.monsters.keys())
+
+    def is_user_generated(self, name):
+        record = self.get(name)
+        return isinstance(record, dict) and record.get("userGenerated") is True
+
+    def delete_user_generated(self, names):
+        remove = {name for name in names if self.is_user_generated(name)}
+        if remove:
+            self._commit({k: v for k, v in self.monsters.items() if k not in remove})
 
     def get(self, name):
         return self.monsters.get(name)
 
     def upsert(self, name, data):
-        self.monsters[name] = data
-        self.save()
+        previous = self.get(name)
+        if isinstance(previous, dict):
+            data = {**previous, **data}
+        self._commit({**self.monsters, name: data})
 
     def delete(self, name):
         if name in self.monsters:
-            del self.monsters[name]
-            self.save()
+            self._commit({key: record for key, record in self.monsters.items() if key != name})
 
     def dump_monster(self, monster_obj):
         """Convert a Monster object to dict and save it, similar to MonsterDump."""
@@ -141,6 +156,7 @@ class MonsterEditor(QWidget):
         super().__init__()
         self.store = store or MonsterStore()
         self.all_names = []
+        self.current_monster = None
 
         self.setWindowTitle("Monster Editor")
 
@@ -157,6 +173,16 @@ class MonsterEditor(QWidget):
         self.search_input.setPlaceholderText("Search monsters...")
         self.search_input.textChanged.connect(self.filter_monsters)
         db_layout.addWidget(self.search_input)
+        self.repair_only = QCheckBox()
+        self.repair_only.toggled.connect(self.filter_monsters)
+        db_layout.addWidget(self.repair_only)
+        self.user_only = QCheckBox("Show only user-generated monsters")
+        self.user_only.toggled.connect(self.filter_monsters)
+        db_layout.addWidget(self.user_only)
+        self.validation_label = QLabel()
+        self.validation_label.setWordWrap(True)
+        self.validation_label.hide()
+        db_layout.addWidget(self.validation_label)
 
         # List and buttons
         list_layout = QHBoxLayout()
@@ -174,6 +200,14 @@ class MonsterEditor(QWidget):
 
         btn_col.addWidget(refresh_btn)
         btn_col.addWidget(del_btn)
+        self.delete_shown = QPushButton("Delete shown user-generated monsters")
+        self.delete_shown.clicked.connect(self.delete_shown_user_generated)
+        btn_col.addWidget(self.delete_shown)
+        # Installed campaigns keep their own catalog across application updates.
+        if getattr(sys, "frozen", False):
+            add_bundled = QPushButton("Add missing user-generated monsters")
+            add_bundled.clicked.connect(self.add_bundled_monsters)
+            btn_col.addWidget(add_bundled)
         btn_col.addWidget(read_btn)
         btn_col.addStretch()
 
@@ -183,6 +217,11 @@ class MonsterEditor(QWidget):
         db_box.setLayout(db_layout)
 
         main.addWidget(db_box)
+        self.source_block = QTextEdit()
+        self.source_block.setReadOnly(True)
+        self.source_block.setToolTip("Original stat block for reference. Some abilities require manual play.")
+        self.source_block.hide()
+        main.addWidget(self.source_block)
 
         # Core info
         info_box = QGroupBox("Monster Info")
@@ -316,7 +355,7 @@ class MonsterEditor(QWidget):
         self.update_leg_weapon_combo()
 
         # Load spell names
-        spell_file = _root / "spells" / "spellList.json"
+        spell_file = _data_root / "spells" / "spellList.json"
         with open(spell_file, "r", encoding="utf-8") as f:
             self.spell_names = sorted(json.load(f).keys())
 
@@ -374,12 +413,14 @@ class MonsterEditor(QWidget):
     def update_leg_weapon_combo(self):
         for item in self.leg_action_weapon_inputs:
             combo = item["combo"]
+            previous = combo.currentText()
             combo.clear()
             combo.addItem("None")
             for w in self.weapon_widgets:
                 name = w["name"].text().strip()
                 if name:
                     combo.addItem(name)
+            combo.setCurrentText(previous)
 
     def add_weapon(self):
         row = QHBoxLayout()
@@ -438,6 +479,8 @@ class MonsterEditor(QWidget):
             except Exception:
                 pass
 
+        name.textChanged.connect(self.update_leg_weapon_combo)
+        name.textChanged.connect(self.update_multi_combos)
         self.update_leg_weapon_combo()
         self.update_multi_combos()
 
@@ -756,12 +799,36 @@ class MonsterEditor(QWidget):
         self.all_names = self.store.get_names()
         self.filter_monsters()
 
+    def refresh_spells(self):
+        """Preserve unsaved spell picks while updating available choices."""
+        from model.monster import load_spellbook
+        self.spell_names = sorted(load_spellbook())
+        for row in self.spell_entries:
+            combo = row["combo"]
+            current = combo.currentText()
+            combo.clear()
+            combo.addItems(self.spell_names)
+            if current and current not in self.spell_names:
+                combo.addItem(current)
+            combo.setCurrentText(current)
+        self.refresh()
+
     def filter_monsters(self):
         search_text = self.search_input.text().lower()
         filtered_names = [name for name in self.all_names if search_text in name.lower()]
+        self.repair_only.setText(f"Show only monsters needing repair ({len(self.store.errors)})")
+        if self.repair_only.isChecked():
+            filtered_names = [name for name in filtered_names if name in self.store.errors]
+        if self.user_only.isChecked():
+            filtered_names = [name for name in filtered_names if self.store.is_user_generated(name)]
+        self.delete_shown.setVisible(self.user_only.isChecked())
+        self.delete_shown.setEnabled(bool(filtered_names))
         self.list_widget.blockSignals(True)
         self.list_widget.clear()
         self.list_widget.addItems(filtered_names)
+        for i, name in enumerate(filtered_names):
+            if name in self.store.errors:
+                self.list_widget.item(i).setToolTip(self.store.errors[name])
         self.list_widget.blockSignals(False)
 
     def load_json_file(self):
@@ -769,24 +836,43 @@ class MonsterEditor(QWidget):
         if not path:
             return
 
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-
-        # accept either top-level dict or dict with 'monsters'
-        if isinstance(data, dict) and "monsters" in data:
-            val = data["monsters"]
-            if isinstance(val, dict):
-                self.store.monsters = val
-            elif isinstance(val, list):
-                self.store.monsters = {m.get("name", f"m{i}"): m for i, m in enumerate(val)}
-        elif isinstance(data, list):
-            self.store.monsters = {m.get("name", f"m{i}"): m for i, m in enumerate(data)}
-        else:
-            QMessageBox.warning(self, "Error", "Unexpected JSON format")
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                data = json.load(f)
+            source = data.get("monsters", data) if isinstance(data, dict) else data
+            records = catalog_records(data)
+            if not records or any(not isinstance(k, str) or not k.strip()
+                                  or not isinstance(v, dict) for k, v in records.items()):
+                raise ValueError("Choose a nonempty catalog of named monster records.")
+            if len(records) != len(source):
+                raise ValueError("The selected catalog contains duplicate names.")
+            errors = catalog_errors(records)
+            omitted = len(self.store.monsters.keys() - records.keys())
+            response = QMessageBox.question(
+                self, "Replace monster catalog?",
+                f"Replace all {len(self.store.monsters)} current records with {len(records)} "
+                f"imported records? {omitted} existing names will disappear. "
+                f"{len(errors)} imported records need repair before play. "
+                "Saved encounters may refer to removed monsters.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            if response != QMessageBox.Yes:
+                return
+            self.store._commit(records)
+        except (OSError, ValueError, TypeError, AttributeError) as exc:
+            QMessageBox.warning(self, "Cannot import catalog", str(exc))
             return
+        self.current_monster = None
+        self.all_names = self.store.get_names()
+        self.filter_monsters()
 
-        self.store.save()
-        self.refresh()
+    def _confirm_replace(self, name):
+        if name not in self.store.monsters:
+            return True
+        return QMessageBox.question(
+            self, "Replace monster?", f"Save changes over {name} in the monster catalog?",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        ) == QMessageBox.Yes
 
     def pick_image(self):
         path, _ = QFileDialog.getOpenFileName(self, "Select Image", "", "Images (*.png *.jpg *.webp)")
@@ -799,10 +885,15 @@ class MonsterEditor(QWidget):
         if not name:
             return
         m = self.store.get(name)
-        if not m:
-            return
-        img = m.get("image")
+        if not isinstance(m, dict):
+            m = {}
+        error = self.store.validation_error(name)
+        self.validation_label.setText(f"Unavailable in encounters. {error}")
+        self.validation_label.setVisible(bool(error))
+        img = m.get("image", m.get("Image"))
         self.current_monster = name
+        self.source_block.setPlainText(m.get("statBlock", ""))
+        self.source_block.setVisible(bool(m.get("statBlock")))
         self.name_input.setText(m.get("name", name))
         self.cr_input.setText(str(m.get("cr", "")))
         self.ac_input.setValue(int(m.get("ac", 0)))
@@ -813,7 +904,6 @@ class MonsterEditor(QWidget):
 
         # mods
         for key, spin in self.mods.items():
-            print(key, m.get("modDict", {}))
             spin.setValue(int(m.get("modDict", {}).get(key, 10)))
 
         # turn factors
@@ -838,18 +928,10 @@ class MonsterEditor(QWidget):
                     count = 1
                 self.add_spell()
                 entry = self.spell_entries[-1]
+                if entry["combo"].findText(spell) < 0:
+                    entry["combo"].addItem(spell)
                 entry["combo"].setCurrentText(spell)
                 entry["count"].setValue(count)
-
-        # multi
-        self.clear_multiattacks()
-        multi = m.get("multiAttack", {})
-        if isinstance(multi, dict):
-            for weapon, count in multi.items():
-                self.add_multiattack()
-                entry = self.multi_entries[-1]
-                entry["combo"].setCurrentText(weapon)
-                entry["count"].setValue(int(count))
 
         # weapons
         self.clear_weapons()
@@ -861,14 +943,33 @@ class MonsterEditor(QWidget):
             w["type"].setCurrentText(weap.get("attackType", "Melee"))
             w["range"].setValue(int(weap.get("range", 5)))
             w["attack_mod"].setValue(int(weap.get("attackMod", 0)))
-            w["dice_count"].setValue(int(weap.get("diceCount", [1])[0]))
-            dice_val = weap.get("diceType", [4])[0]
+            count = weap.get("diceCount") or [1]
+            w["dice_count"].setValue(int(count[0] if isinstance(count, list) else count))
+            dice_val = weap.get("diceType") or [4]
+            if isinstance(count, list) and isinstance(dice_val, list) and len(count) > 1:
+                w["extra_dice"] = list(zip(count[1:], dice_val[1:]))
+                extra = " + ".join(f"{n}d{s}" for n, s in w["extra_dice"])
+                w["layout"].addWidget(QLabel(f"+ {extra}"))
+            if isinstance(dice_val, list):
+                dice_val = dice_val[0]
             if isinstance(dice_val, int):
                 dice_str = f"d{dice_val}"
             else:
                 dice_str = str(dice_val)
+            if w["dice_type"].findText(dice_str) < 0:
+                w["dice_type"].addItem(dice_str)
             w["dice_type"].setCurrentText(dice_str)
             w["damage_mod"].setValue(int(weap.get("dmgMod", 0)))
+
+        # multi
+        self.clear_multiattacks()
+        multi = m.get("multiAttack", {})
+        if isinstance(multi, dict):
+            for weapon, count in multi.items():
+                self.add_multiattack()
+                entry = self.multi_entries[-1]
+                entry["combo"].setCurrentText(weapon)
+                entry["count"].setValue(int(count))
 
         # leg action weapons
         self.clear_leg_action_weapons()
@@ -877,7 +978,10 @@ class MonsterEditor(QWidget):
             for weapon_name in leg_weapons:
                 self.add_leg_action_weapon()
                 combo = self.leg_action_weapon_inputs[-1]["combo"]
-                combo.setCurrentText(weapon_name["name"] if weapon_name else "None")
+                label = weapon_name["name"] if isinstance(weapon_name, dict) else weapon_name or "None"
+                if combo.findText(label) < 0:
+                    combo.addItem(label)
+                combo.setCurrentText(label)
         elif isinstance(leg_weapons, str) and leg_weapons:
             self.add_leg_action_weapon()
             combo = self.leg_action_weapon_inputs[-1]["combo"]
@@ -899,12 +1003,16 @@ class MonsterEditor(QWidget):
             QMessageBox.warning(self, "Error", "Name required")
             return
 
+        previous = self.store.get(self.current_monster)
+        if not isinstance(previous, dict):
+            previous = {}
         spells = {}
         for entry in self.spell_entries:
             spell = entry["combo"].currentText().strip()
             if spell:
                 count = entry["count"].value()
-                spells[spell] = count
+                old = previous.get("spells", {}).get(spell)
+                spells[spell] = [count, *old[1:]] if isinstance(old, list) and len(old) > 1 else count
 
         multiAttack = {}
         for entry in self.multi_entries:
@@ -917,6 +1025,9 @@ class MonsterEditor(QWidget):
         turn_factors = {k: v.value() for k, v in self.tf_inputs.items()}
         weapon_list = []
         for w in self.weapon_widgets:
+            if not w["name"].text().strip():
+                QMessageBox.warning(self, "Check weapon", "Enter a weapon name or remove the row.")
+                return
             dice_str = w["dice_type"].currentText()
             dice_int = int(dice_str[1:])
             weapon_list.append({
@@ -924,13 +1035,18 @@ class MonsterEditor(QWidget):
                 "attackType": w["type"].currentText(),
                 "range": w["range"].value(),
                 "attackMod": w["attack_mod"].value(),
-                "diceType": [dice_int],
-                "diceCount": [w["dice_count"].value()],
+                "diceType": [dice_int] + [s for _, s in w.get("extra_dice", [])],
+                "diceCount": [w["dice_count"].value()] + [n for n, _ in w.get("extra_dice", [])],
                 "dmgMod": w["damage_mod"].value()
             })
-        leg_action = [self.leg_actions_input.value(), [combo["combo"].currentText() for combo in self.leg_action_weapon_inputs if combo["combo"].currentText() != "None"]]
+        embedded = {item["name"]: item for item in previous.get("legActions", [0, []])[1]
+                    if isinstance(item, dict) and "name" in item}
+        selected = [entry["combo"].currentText() for entry in self.leg_action_weapon_inputs]
+        leg_action = [self.leg_actions_input.value(),
+                      [embedded.get(label, label) for label in selected if label and label != "None"]]
         
         data = {
+            **previous,
             "name": name,
             "cr": self.cr_input.text().strip(),
             "ac": self.ac_input.value(),
@@ -948,54 +1064,86 @@ class MonsterEditor(QWidget):
             "image": getattr(self, "image_path", None)
         }
 
-        # if renaming, remove old key
-        if self.current_monster and self.current_monster != name:
-            try:
-                self.store.delete(self.current_monster)
-            except Exception:
-                pass
-
-        self.store.upsert(name, data)
-        self.refresh()
-        # Select the saved monster in the list
-        for i in range(self.list_widget.count()):
-            item = self.list_widget.item(i)
-            if item.text() == name:
-                self.list_widget.setCurrentItem(item)
-                break
-
-        # Create Monster object
+        if name != self.current_monster and name in self.store.monsters:
+            QMessageBox.warning(self, "Name in use", "Choose a different monster name.")
+            return
+        if not (weapon_list or spells) and "weaponList" not in previous:
+            QMessageBox.warning(self, "Check monster", "Add a weapon or spell for combat.")
+            return
+        error = catalog_errors({name: data}).get(name)
+        if error:
+            QMessageBox.warning(self, "Check monster", error)
+            return
+        if not self._confirm_replace(name):
+            return
+        # Keep the original when saving under a new name. Saved encounters refer to it.
         try:
-            monster_obj = Monster(
-                name=name,
-                ac=data["ac"],
-                health=data["hp"],
-                speed=data["speed"],
-                modDict=mod_dict,
-                turnFactors=turn_factors,
-                weaponList=weapon_list,
-                size=data["size"],
-                spells=spells,
-                spellMod=data["spellAttackMod"],
-                multiAttack=multiAttack,
-                legRes=data["legRes"],
-                legAction=leg_action,
-                Image=data["image"]
-            )
-            QMessageBox.information(self, "Success", f"Monster '{name}' saved and object created.")
-            # Optionally, store the object somewhere, e.g., self.current_monster_obj = monster_obj
-        except Exception as e:
-            QMessageBox.warning(self, "Error", f"Failed to create Monster object: {str(e)}")
+            self.store.upsert(name, data)
+        except OSError as exc:
+            QMessageBox.warning(self, "Cannot save monster", str(exc))
+            return
+        self.current_monster = name
+        self.validation_label.hide()
+        self.repair_only.setChecked(False)
+        self.user_only.setChecked(False)
+        self.search_input.clear()
+        self.all_names = self.store.get_names()
+        self.filter_monsters()
+        self.list_widget.setCurrentRow(self.all_names.index(name))
+        QMessageBox.information(self, "Saved", f"{name} is available in encounters.")
+
+    def add_bundled_monsters(self):
+        try:
+            bundled = MonsterStore(_root / "actors" / "savedObjs" / "monsters.json")
+            missing = {name: bundled.get(name) for name in bundled.get_playable_names()
+                       if bundled.is_user_generated(name) and name not in self.store.monsters}
+            if not missing:
+                QMessageBox.information(self, "Monster catalog", "No missing user-generated monsters.")
+                return
+            if QMessageBox.question(
+                    self, "Add monsters?",
+                    f"Add {len(missing)} user-generated monsters from the app? "
+                    "Existing monsters will be kept, including any with matching names.",
+                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+            self.store._commit({**self.store.monsters, **missing})
+        except (OSError, ValueError) as exc:
+            QMessageBox.warning(self, "Cannot add monsters", str(exc))
+            return
+        self.refresh()
+
+    def delete_shown_user_generated(self):
+        if not self.user_only.isChecked():
+            return
+        names = [self.list_widget.item(i).text() for i in range(self.list_widget.count())]
+        if not names or QMessageBox.question(
+                self, "Delete user-generated monsters?",
+                f"Delete all {len(names)} user-generated monsters shown? "
+                "Saved encounters may still refer to them.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        try:
+            self.store.delete_user_generated(names)
+        except OSError as exc:
+            QMessageBox.warning(self, "Cannot delete monsters", str(exc))
+            return
+        self.refresh()
 
     def delete_selected(self):
         name = self.list_widget.currentItem().text() if self.list_widget.currentItem() else None
         if not name:
             return
 
-        if QMessageBox.question(self, "Delete", f"Delete '{name}'?") != QMessageBox.StandardButton.Yes:
+        if QMessageBox.question(
+                self, "Delete monster?", f"Delete {name}? Saved encounters may still refer to it.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
 
-        self.store.delete(name)
+        try:
+            self.store.delete(name)
+        except OSError as exc:
+            QMessageBox.warning(self, "Cannot delete monster", str(exc))
+            return
         self.refresh()
 
     def read_monster_from_text(self):
@@ -1016,13 +1164,14 @@ class MonsterEditor(QWidget):
             QMessageBox.warning(self, "Error", "Text is empty")
             return
         try:
-            print('trying to build monster from string')
-            monster_obj = buildMonsterFromString(text)
-            print('built monster from string', monster_obj.name)
-            self.store.dump_monster(monster_obj.monster)
-            print('dumped monster to store')
-            QMessageBox.information(self, "Success", f"Monster '{monster_obj.monster.name}' saved.")
-            self.refresh()
-        except Exception as e:
-            QMessageBox.warning(self, "Error", f"Failed to parse monster: {str(e)}")
+            monster = buildMonsterFromString(text).monster
+            if not self._confirm_replace(monster.name):
+                return
+            self.store.dump_monster(monster)
+        except Exception as exc:
+            QMessageBox.warning(self, "Cannot import monster", str(exc))
+            return
+        self.all_names = self.store.get_names()
+        self.filter_monsters()
+        QMessageBox.information(self, "Saved", f"Monster '{monster.name}' saved.")
         dialog.accept()

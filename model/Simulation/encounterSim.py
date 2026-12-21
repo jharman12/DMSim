@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from copy import deepcopy
 import random as r
 import numpy as np
 #import matplotlib.pyplot as plt
@@ -18,33 +18,43 @@ from engine.combat import takeTurn, removeDeadActors
 from engine.dice import rollSave
 from model.map import Map
 
+class SimulationCancelled(Exception):
+    """The caller requested that the current batch stop."""
+
+
 class Encounter:
-    def __init__(self, partyList, npcList, enemyList, n, progress_callback=None):
-        global output
-        output = open('encounter.out', 'w+')
-        startTime = time.time()
+    def __init__(self, partyList, npcList, enemyList, n, progress_callback=None,
+                 *, cancelled=None, max_rounds=200, prepared_map=None):
+        if n < 1 or max_rounds < 1:
+            raise ValueError("Trial count and round limit must be positive.")
         self.winners = []
         self.partyState = []
-        self.combatStats = []  # Track detailed stats for each combat
-        sims = n
-        
-        for i in range(sims):
-            self.preCombat(partyList, npcList, enemyList)
+        self.combatStats = []
+        self._cancelled = cancelled
+        self.max_rounds = max_rounds
+        self.prepared = prepared_map is not None
+        for i in range(n):
+            self._check_cancel()
+            # Never recycle dead actors or depleted resources between trials.
+            if prepared_map is None:
+                self.preCombat(*deepcopy((partyList, npcList, enemyList)))
+            else:
+                grid = deepcopy(prepared_map)
+                self.preCombat(grid.party, [], grid.enemy, grid)
             if progress_callback is not None:
-                progress_callback(i + 1, sims)
-        
-        partyWinners = len([x[2] for x in self.winners if x[2] == 'Party'])
-        enemyWinners = len([x[2] for x in self.winners if x[2] == 'Enemy'])
-        turns = sum([x[1] for x in self.winners])/sims
-        print('Party Wins:', partyWinners,' vs Enemy Wins: ', enemyWinners, ' Average Turns: ', turns)
-        endTime = time.time()
-        print(f'Simulation took {endTime - startTime:.2f} seconds')
-        output.close()
-       
+                progress_callback(i + 1, n)
+        self._cancelled = None
         self.printEncounterStats(partyList, npcList)
-    def preCombat(self, partyList, npcList, enemyList):
-        enemy2List = [enemy for enemy in enemyList]
-        party2List = [party for party in partyList] + [npc for npc in npcList]
+
+    def _check_cancel(self):
+        if self._cancelled and self._cancelled():
+            raise SimulationCancelled()
+
+    def preCombat(self, partyList, npcList, enemyList, grid=None):
+        enemy2List = list(enemyList) if grid is None else grid.enemy
+        party2List = partyList + npcList if grid is None else grid.party
+        # Keep all actors for statistics even as the map removes casualties.
+        partyList, npcList = list(partyList), list(npcList)
         totalList = enemy2List+party2List
         for actor in totalList:
             actor.health = actor.maxHealth
@@ -54,7 +64,7 @@ class Encounter:
             actor.cc = []
         
         # Run combat and get results
-        survivors, turns, winner = self.combat2(enemyList=enemy2List, partyList=party2List)
+        survivors, turns, winner = self.combat2(enemyList=enemy2List, partyList=party2List, grid=grid)
         self.winners.append((survivors, turns, winner))
         
         # Track detailed stats for each party member
@@ -95,9 +105,8 @@ class Encounter:
         ##print(stateHealth)
         self.partyState.append(stateHealth)
 
-    def combat2(self, enemyList, partyList):
-        global map
-        map = Map(20, partyList, enemyList)
+    def combat2(self, enemyList, partyList, grid=None):
+        map = grid if grid is not None else Map(20, partyList, enemyList)
         totalList = enemyList + partyList
         initList = {x:(r.randint(1,20) + x.initMod) for x in totalList}
         sortedInitList = dict(sorted(initList.items(), key = lambda x:x[1], reverse=True))
@@ -110,14 +119,18 @@ class Encounter:
                 if you are still cc'ed, spend turn trying to not be cc'ed
                     either way skip turn
             '''
+            self._check_cancel()
+            if turn >= self.max_rounds:
+                return [a.name for a in sortedInitList], turn, "Inconclusive"
             turn += 1
-            for actor in list(sortedInitList.keys()):
+            for actor in list(sortedInitList):
+                self._check_cancel()
                 
                 #print('\t It is: '+actor.name+ ' turn w/ health = '+ str(actor.health) + '\n')
                 #time.sleep(10)
                 #for healthCheck in list(sortedInitList.keys()):
                     #print('\t\t', healthCheck.name, healthCheck.health)
-                if not actor in list(sortedInitList.keys()): # you've already been removed
+                if actor not in sortedInitList: # you've already been removed
                     continue
                 if not actor.alive:  # Skip if already dead
                     continue
@@ -231,7 +244,6 @@ class Encounter:
         print("\n" + "="*60)
     
     def combat(self, enemyList, partyList):
-        global map
         map = Map(15, partyList, enemyList)
         totalList = enemyList + partyList
         initList = {x:(r.randint(1,20) + x.initMod) for x in totalList}

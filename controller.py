@@ -172,7 +172,8 @@ class SimController(QObject):
             i for i, c in enumerate(map_obj.arrayCenters)
             if map_obj.arrayCenters[c] == actor
         )
-        map_obj.moveActor(actor, coord)
+        if map_obj.moveActor(actor, coord) is False:
+            return 0, calcMoveHexes(actor, map_obj)
         dist = map_obj.distanceCalc(dest_hex_index, orig_index)
         actor.speed -= dist * 5
         new_move_hexes = calcMoveHexes(actor, map_obj)
@@ -191,7 +192,7 @@ class SimController(QObject):
 
         # Snapshot health before so we can emit hp_changed for any damage dealt
         all_actors = list(self._encounter.totalList)
-        health_before = {a.name: (int(a.health), int(a.maxHealth)) for a in all_actors}
+        health_before = {a: (int(a.health), int(a.maxHealth)) for a in all_actors}
 
         self._install_roll_provider(actor)
         try:
@@ -202,7 +203,7 @@ class SimController(QObject):
 
         # Emit hp_changed for every actor whose health changed
         for a in all_actors:
-            old_hp, old_max = health_before[a.name]
+            old_hp, old_max = health_before[a]
             new_hp = int(a.health)
             new_max = int(a.maxHealth)
             if new_hp != old_hp or new_max != old_max:
@@ -232,7 +233,7 @@ class SimController(QObject):
         """
         map_obj = self._encounter.map
         all_actors = list(self._encounter.totalList)
-        health_before = {a.name: (int(a.health), int(a.maxHealth)) for a in all_actors}
+        health_before = {a: (int(a.health), int(a.maxHealth)) for a in all_actors}
 
         self._encounter.removeDeadActors()
 
@@ -267,7 +268,7 @@ class SimController(QObject):
 
         # Emit hp_changed for any actor whose health changed during end_turn / calcTurn
         for a in all_actors:
-            old_hp, old_max = health_before[a.name]
+            old_hp, old_max = health_before[a]
             new_hp = int(a.health)
             new_max = int(a.maxHealth)
             if new_hp != old_hp or new_max != old_max:

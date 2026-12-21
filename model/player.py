@@ -9,6 +9,9 @@ _root = pathlib.Path(__file__).parent.parent
 if getattr(sys, 'frozen', False):
     import app_paths as _ap
     _root = _ap.APP_ROOT
+    _data_root = _ap.DATA_ROOT
+else:
+    _data_root = _root
 sys.path.insert(1, str(_root))
 
 from engine.dice import down_round, weibull, cone, col_round, rollDice
@@ -104,7 +107,7 @@ class Player(Actor):
         if spellcastingAbility:
             self.spellAttackMod = self.proficiency + down_round((self.modDict[spellcastingAbility]-10)/2)
         self.spellDC = 8 + self.spellAttackMod
-        with open(str(_root / "spells" / "spellList.json"), "r", encoding="utf-8") as file:
+        with open(str(_data_root / "spells" / "spellList.json"), "r", encoding="utf-8") as file:
             spellList = json.load(file)
         self.spells = {}
         for spell in spellList:

@@ -7,7 +7,7 @@ from PyQt5.QtWidgets import (
     QScrollArea, QApplication, QTabWidget, QMessageBox,
 )
 from PyQt5.QtGui import QPixmap, QFont
-from PyQt5.QtCore import Qt, QEvent
+from PyQt5.QtCore import Qt, QEvent, pyqtSignal
 from pathlib import Path
 
 _root = pathlib.Path(__file__).parent.parent
@@ -15,6 +15,9 @@ _root = pathlib.Path(__file__).parent.parent
 if getattr(__import__('sys'), 'frozen', False):
     import app_paths as _ap
     _root = _ap.APP_ROOT
+    _data_root = _ap.DATA_ROOT
+else:
+    _data_root = _root
 
 class AutocompleteLineEdit(QLineEdit):
     """QLineEdit that accepts Tab to autocomplete with the closest match."""
@@ -32,7 +35,7 @@ class AutocompleteLineEdit(QLineEdit):
 class CharacterStore:
     def __init__(self, file_path=None):
         if file_path is None:
-            file_path = _root / "actors" / "savedObjs" / "newChars.json"
+            file_path = _data_root / "actors" / "savedObjs" / "newChars.json"
         self.file_path = Path(file_path)
         self.characters = {}  # name -> data
         self.load()
@@ -46,13 +49,18 @@ class CharacterStore:
             self.characters = {}
 
     def upsert(self, name, data):
-        self.characters[name] = data
-        self.save()
+        record = {**self.characters.get(name, {}), **data}
+        if "known_spells" not in data:
+            record.pop("known_spells", None)
+        self._commit({**self.characters, name: record})
 
     def save(self):
-        self.file_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(self.file_path, "w") as f:
-            json.dump(self.characters, f, indent=2)
+        self._commit(self.characters)
+
+    def _commit(self, records):
+        from app_paths import atomic_write
+        atomic_write(self.file_path, json.dumps(records, indent=2).encode())
+        self.characters = records
 
     def get_names(self):
         return sorted(self.characters.keys())
@@ -62,8 +70,7 @@ class CharacterStore:
 
     def delete(self, name):
         if name in self.characters:
-            del self.characters[name]
-            self.save()
+            self._commit({k: v for k, v in self.characters.items() if k != name})
 
 def set_font(widget, size, weight=QFont.Normal, monospace=False):
     if monospace:
@@ -76,6 +83,8 @@ def set_font(widget, size, weight=QFont.Normal, monospace=False):
     widget.setFont(font)
 
 class CharacterEditor(QWidget):
+    characterSaved = pyqtSignal(str, bool)
+
     def __init__(self, character_store):
         super().__init__()
         self.store = character_store
@@ -100,26 +109,35 @@ class CharacterEditor(QWidget):
 
         main_layout.addWidget(self._buildCoreInfo())
         main_layout.addWidget(self._buildClasses())
-        main_layout.addWidget(self._buildSpells())
         main_layout.addWidget(self._buildAbilityScores())
         main_layout.addWidget(self._buildWeapons())
+        main_layout.addWidget(self._buildSpells())
         main_layout.addWidget(self._buildImagePicker())
 
         save_btn = QPushButton("Save Character")
-        save_btn.clicked.connect(self.saveCharacter)
-        main_layout.addWidget(save_btn)
+        save_btn.clicked.connect(lambda: self.saveCharacter())
+        self.save_add_btn = QPushButton("Save and add to party")
+        self.save_add_btn.setProperty("class", "primary")
+        self.save_add_btn.clicked.connect(lambda: self.saveCharacter(True))
+        actions = QHBoxLayout()
+        self.save_status = QLabel()
+        actions.addWidget(self.save_status, 1)
+        actions.addWidget(save_btn)
+        actions.addWidget(self.save_add_btn)
 
         self.scroll_area.setWidget(self.container)
         self.scroll_area.setWidgetResizable(True)
 
         self.setLayout(QVBoxLayout())
         self.layout().addWidget(self.scroll_area)
+        self.layout().addLayout(actions)
 
         self.character_db = {}
         self.current_db_path = None
         self.current_character = None
 
         self._loadCharacterList()
+        self.clearForm()
 
     def applyFonts(self):
         mw = self.window()
@@ -221,7 +239,7 @@ class CharacterEditor(QWidget):
     def _load_spell_names(self):
         """Load spell names from spellList.json for completer; fallback to empty list on error."""
         try:
-            spell_path = _root / "spells" / "spellList.json"
+            spell_path = _data_root / "spells" / "spellList.json"
             with open(spell_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
             return sorted(list(data.keys()))
@@ -271,18 +289,26 @@ class CharacterEditor(QWidget):
         self.name_input.clear()
         self.level_input.setValue(1)
         self.ac_input.setValue(10)
-        self.hp_input.setValue(1)
+        self.hp_input.setValue(10)
         self.size_input.setCurrentText('Medium')
         self.image_label.setText("No Image")
         self.image_path = None
 
         self.clearClasses()
+        self.addClassFromData({"name": "Fighter", "level": 1})
         self.clearSpells()
+        self.spell_input.clear()
+        self.current_character = None
+        self.save_status.clear()
 
         for spin in self.mods.values():
-            spin.setValue(0)
+            spin.setValue(10)
 
         self.clearWeapons()
+        self.addWeaponFromData({
+            "name": "Longsword", "type": "Melee", "range": 5,
+            "attack_mod": 2, "dice_count": 1, "dice_type": "d8", "damage_mod": 0,
+        })
 
     def _update_total_level(self):
         """Recalculate total level from all class level spinboxes and display it."""
@@ -296,10 +322,29 @@ class CharacterEditor(QWidget):
         self.character_selector = QComboBox()
         self.character_selector.currentTextChanged.connect(self.loadCharacter)
 
-        layout.addWidget(self.character_selector)
+        layout.addWidget(self.character_selector, 1)
+        duplicate = QPushButton("Duplicate")
+        duplicate.setToolTip("Use this sheet as a template for a new character")
+        duplicate.clicked.connect(self.duplicateCharacter)
+        layout.addWidget(duplicate)
 
         box.setLayout(layout)
         return box
+
+    def duplicateCharacter(self):
+        base = self.name_input.text().strip() or "Character"
+        name = base + " copy"
+        index = 2
+        while self.store.get(name) is not None:
+            name = f"{base} copy {index}"
+            index += 1
+        self.character_selector.blockSignals(True)
+        self.character_selector.setCurrentIndex(0)
+        self.character_selector.blockSignals(False)
+        self.name_input.setText(name)
+        self.name_input.setFocus()
+        self.name_input.selectAll()
+        self.save_status.setText("Unsaved copy")
 
     def loadCharacter(self, name):
         if name == "New Character":
@@ -311,7 +356,10 @@ class CharacterEditor(QWidget):
             return
 
         self.name_input.setText(name)
-        
+        self.current_character = name
+        self.save_status.clear()
+        self.spell_input.clear()
+
         # Handle both single-class and multiclass formats
         class_data = data.get("class")
         self.clearClasses()
@@ -334,13 +382,13 @@ class CharacterEditor(QWidget):
             px = QPixmap(image_path).scaled(100, 100, Qt.KeepAspectRatio)
             self.image_label.setPixmap(px)
         else:
-            self.image_path = None
-            self.image_label.setText("No Image")
+            self.image_path = image_path
+            self.image_label.setText("Missing image" if image_path else "No Image")
 
         # Spells (optional known list)
         self.clearSpells()
         known_spells = data.get("known_spells")
-        if known_spells:
+        if known_spells is not None:
             self.spell_group.setChecked(True)
             self._set_spell_widgets_enabled(True)
             for spell in known_spells:
@@ -356,6 +404,7 @@ class CharacterEditor(QWidget):
         grid = QGridLayout()
 
         self.name_input = QLineEdit()
+        self.name_input.setPlaceholderText("Character name")
 
         self.level_input = QSpinBox()
         self.level_input.setRange(1, 20)
@@ -381,8 +430,8 @@ class CharacterEditor(QWidget):
         grid.addWidget(QLabel("AC"), 1, 2)
         grid.addWidget(self.ac_input, 1, 3)
 
-        grid.addWidget(QLabel("Health"), 2, 0)
-        grid.addWidget(self.hp_input, 2, 1)
+        grid.addWidget(QLabel("Max HP"), 1, 0)
+        grid.addWidget(self.hp_input, 1, 1)
 
         grid.addWidget(QLabel("Size"), 2, 2)
         grid.addWidget(self.size_input, 2, 3)
@@ -446,23 +495,8 @@ class CharacterEditor(QWidget):
         return box
 
     def _set_spell_widgets_enabled(self, enabled):
-        if not self.spell_group:
-            return
-        for widget in (self.spell_input, self.spell_list):
-            if widget is not None:
-                widget.setEnabled(enabled)
-        # Buttons are children of layout; enable/disable by traversing
-        if self.spell_group.layout():
-            for i in range(self.spell_group.layout().count()):
-                item = self.spell_group.layout().itemAt(i)
-                w = item.widget()
-                if w is not None:
-                    w.setEnabled(enabled)
-                elif item.layout():
-                    for j in range(item.layout().count()):
-                        sub = item.layout().itemAt(j).widget()
-                        if sub is not None:
-                            sub.setEnabled(enabled)
+        for widget in (self.spell_input, self.spell_list, self.spell_add_btn, self.spell_remove_btn):
+            widget.setVisible(enabled)
 
     def addSpell(self):
         if not self.spell_group.isChecked():
@@ -532,6 +566,7 @@ class CharacterEditor(QWidget):
             "layout": row
         })
 
+        self._update_total_level()
         # Apply current font size to new widgets
         mw = self.window()
         if mw is not None:
@@ -555,6 +590,7 @@ class CharacterEditor(QWidget):
                 for j, c in enumerate(self.class_widgets):
                     if c["layout"] == layout:
                         del self.class_widgets[j]
+                        self._update_total_level()
                         break
                 break
 
@@ -562,6 +598,8 @@ class CharacterEditor(QWidget):
         """Add a class entry from character data."""
         self.addClass()
         c = self.class_widgets[-1]
+        if c["class_combo"].findText(data["name"]) < 0:
+            c["class_combo"].addItem(data["name"])
         c["class_combo"].setCurrentText(data["name"])
         c["level_spin"].setValue(data["level"])
 
@@ -597,7 +635,7 @@ class CharacterEditor(QWidget):
             spinbox.blockSignals(False)
 
     def _buildAbilityScores(self):
-        box = QGroupBox("Ability Modifiers")
+        box = QGroupBox("Ability scores")
         grid = QGridLayout()
 
         self.mods = {}
@@ -640,9 +678,12 @@ class CharacterEditor(QWidget):
 
         rng = QSpinBox()
         rng.setRange(0, 500)
+        rng.setValue(5)
+        rng.setSuffix(" ft")
 
         atk_mod = QSpinBox()
         atk_mod.setRange(-10, 20)
+        atk_mod.setPrefix("Hit ")
 
         dice_count = QSpinBox()
         dice_count.setRange(1, 10)
@@ -652,11 +693,17 @@ class CharacterEditor(QWidget):
 
         dmg_mod = QSpinBox()
         dmg_mod.setRange(-10, 20)
+        dmg_mod.setPrefix("Dmg ")
 
         del_btn = QPushButton("Delete")
         del_btn.clicked.connect(lambda: self.delete_weapon(row))
 
-        for w in [name, atk_type, rng, atk_mod, dice_count, dice_type, dmg_mod, del_btn]:
+        for w, label in zip(
+                [name, atk_type, rng, atk_mod, dice_count, dice_type, dmg_mod, del_btn],
+                ["Weapon name", "Attack type", "Range in feet", "Attack modifier",
+                 "Damage dice count", "Damage die", "Damage modifier", "Delete weapon"]):
+            w.setAccessibleName(label)
+            w.setToolTip(label)
             row.addWidget(w)
 
         self.weapon_container.addLayout(row)
@@ -714,6 +761,12 @@ class CharacterEditor(QWidget):
         btn = QPushButton("Choose Image")
         btn.clicked.connect(self.pickImage)
 
+        self.image_label.setVisible(False)
+        box.setCheckable(True)
+        box.setChecked(False)
+        box.toggled.connect(self.image_label.setVisible)
+        box.toggled.connect(btn.setVisible)
+        btn.hide()
         layout.addWidget(self.image_label)
         layout.addWidget(btn)
 
@@ -746,10 +799,20 @@ class CharacterEditor(QWidget):
         self._loadCharacterList()
 
 
-    def saveCharacter(self):
+    def saveCharacter(self, add_to_party=False):
         name = self.name_input.text().strip()
         if not name:
             QMessageBox.warning(self, "Warning", "Please enter a character name")
+            return
+
+        if name == "New Character":
+            QMessageBox.warning(self, "Character name", "Choose a different name for this character.")
+            return
+        if self.hp_input.value() < 1:
+            QMessageBox.warning(self, "Max HP", "Enter at least one hit point.")
+            return
+        if any(not w["name"].text().strip() for w in self.weapon_widgets):
+            QMessageBox.warning(self, "Weapons", "Name each weapon or remove the empty row.")
             return
 
         # Validate we have at least one class
@@ -763,8 +826,15 @@ class CharacterEditor(QWidget):
         for c in self.class_widgets:
             class_name = c["class_combo"].currentText()
             class_level = c["level_spin"].value()
+            if class_name in class_data:
+                QMessageBox.warning(self, "Duplicate class", f"Combine both {class_name} levels in one row.")
+                return
             class_data[class_name] = class_level
             total_level += class_level
+
+        if total_level > self.level_input.maximum():
+            QMessageBox.warning(self, "Character level", "Combined level must be 20 or lower.")
+            return
 
         # If only one class, save as string for backward compatibility
         if len(class_data) == 1:
@@ -779,7 +849,7 @@ class CharacterEditor(QWidget):
             "size": self.size_input.currentText(),
             "image": self.image_path,
             "mods": {k: v.value() for k, v in self.mods.items()},
-            "weapons": []
+            **self.getWeapons()
         }
 
         # Optional known spells
@@ -787,20 +857,19 @@ class CharacterEditor(QWidget):
             known = [self.spell_list.item(i).text() for i in range(self.spell_list.count())]
             data["known_spells"] = known
 
-        for w in self.weapon_widgets:
-            data["weapons"].append({
-                "name": w["name"].text(),
-                "type": w["type"].currentText(),
-                "range": w["range"].value(),
-                "attack_mod": w["attack_mod"].value(),
-                "dice_count": w["dice_count"].value(),
-                "dice_type": w["dice_type"].currentText(),
-                "damage_mod": w["damage_mod"].value()
-            })
-
-        self.store.upsert(name, data)
-        self.refreshCharacters()
-        QMessageBox.information(self, "Success", f"Character '{name}' saved successfully!")
-
-
-
+        if self.store.get(name) is not None:
+            choice = QMessageBox.question(
+                self, "Replace character?", f"Save changes over {name}?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+            )
+            if choice != QMessageBox.Yes:
+                return
+        try:
+            self.store.upsert(name, data)
+        except OSError as exc:
+            QMessageBox.warning(self, "Cannot save character", str(exc))
+            return
+        self._loadCharacterList()
+        self.character_selector.setCurrentText(name)
+        self.save_status.setText(f"Saved {name}")
+        self.characterSaved.emit(name, add_to_party)
