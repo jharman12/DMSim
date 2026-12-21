@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import (
     QMainWindow, QWidget, QVBoxLayout, QTabWidget, QHBoxLayout,
     QPushButton, QMessageBox, QLabel, QApplication, QAction, QActionGroup,
     QListWidget, QDialog, QLineEdit, QSpinBox, QGroupBox, QListWidgetItem,
-    QFileDialog, QComboBox, QTextEdit,
+    QFileDialog, QComboBox, QTextEdit, QInputDialog,
     QScrollArea, QShortcut,
 )
 from PyQt5.QtCore import Qt, pyqtSignal, QEvent, QSettings, QThread
@@ -34,7 +34,7 @@ from model.monster import createMonsterList
 from model.Interactive.interactiveEncounter import interactiveEncounter
 from model.Simulation.encounterSim import Encounter, SimulationCancelled
 from controller import SimController
-from engine.difficulty import calculate_difficulty, parse_cr
+from engine.difficulty import calculate_difficulty, parse_cr, suggest_quantities
 import engine.utils as _engine_utils
 
 _SAVED_OBJS = _data_root / "actors" / "savedObjs"
@@ -136,8 +136,9 @@ def set_font(widget, size, weight=QFont.Normal, monospace=False):
 class SimulationJob(QThread):
     progress = pyqtSignal(int)
 
-    def __init__(self, roster, grid):
+    def __init__(self, roster, grid, trials=10):
         super().__init__()
+        self.trials = trials
         self.roster = roster
         self.grid = grid
         self.result = None
@@ -145,7 +146,7 @@ class SimulationJob(QThread):
 
     def run(self):
         try:
-            self.result = Encounter(*self.roster, 10, prepared_map=self.grid,
+            self.result = Encounter(*self.roster, self.trials, prepared_map=self.grid,
                                     cancelled=self.isInterruptionRequested,
                                     progress_callback=lambda n, total: self.progress.emit(n))
         except SimulationCancelled:
@@ -280,8 +281,15 @@ class EncounterBuilderTab(QWidget):
             footer.addWidget(value)
             footer.addSpacing(6)
         footer.addStretch()
+        footer.addWidget(QLabel("Trials"))
+        self.trials_spin = QSpinBox()
+        self.trials_spin.setRange(1, 1000)
+        self.trials_spin.setValue(10)
+        self.trials_spin.setAccessibleName("Simulation trials")
+        self.trials_spin.setToolTip("Number of trials for quick estimates and prepared maps")
+        footer.addWidget(self.trials_spin)
         self.simulate_btn = button(footer, "Simulate", self.simulate_encounter,
-                                   "Quick estimate · 10 trials on a neutral grid")
+                                   "Quick estimate on a neutral grid")
         self.open_btn = button(footer, "Open map", self.load_encounter, "Prepare positions and fog (F5)")
         self.open_btn.setObjectName("openMap")
         for key, slot in (("Ctrl+S", self.save_encounter), ("F5", self.load_encounter)):
@@ -417,8 +425,12 @@ class EncounterBuilderTab(QWidget):
         remove_enemy_btn.setToolTip("Remove the selected enemy from the list")
         remove_enemy_btn.clicked.connect(lambda: self.remove_from_list(self.enemy_list))
         enemy_buttons.addWidget(add_enemy_btn)
+        suggest = QPushButton("Suggest count…")
+        suggest.setToolTip("Suggest quantities by difficulty for the chosen or highlighted monster")
+        suggest.clicked.connect(self.suggest_enemies)
         enemy_buttons.addWidget(remove_enemy_btn)
         enemy_layout.addLayout(enemy_buttons)
+        enemy_layout.addWidget(suggest)
         enemy_group.setLayout(enemy_layout)
 
         self.allies = QTabWidget()
@@ -588,6 +600,54 @@ class EncounterBuilderTab(QWidget):
             item = QListWidgetItem(self.enemy_list)
         self._set_enemy(item, name, quantity)
         self.enemy_list.setCurrentItem(item)
+        self.update_difficulty()
+
+    def suggest_enemies(self):
+        """Offer explicit total counts without changing the draft until confirmed."""
+        data = self.get_current_data()
+        allies = data["party"] + data["npcs"]
+        row = self.enemy_list.currentItem()
+        typed = self.enemy_combo.currentText().strip()
+        index = self.enemy_combo.findText(typed, Qt.MatchFixedString)
+        name = self.enemy_combo.itemText(index)
+        if not typed and row is not None:
+            name = row.data(Qt.UserRole)[0]
+        if not allies or not name:
+            QMessageBox.information(self, "Suggest quantities",
+                                    "Add an ally and choose or highlight a monster first.")
+            return
+        others = [n for n in data["enemies"] if n != name]
+        current = len(data["enemies"]) - len(others)
+        try:
+            if any(not self.char_store.get(n) for n in allies):
+                raise ValueError("Resolve missing allies before adjusting the roster.")
+            for enemy in set(others + [name]):
+                error = self.mon_store.validation_error(enemy)
+                if error:
+                    raise ValueError(f"{enemy} — {error}")
+            level = sum(int(self.char_store.get(n).get("level", 1)) for n in allies) // len(allies)
+            crs = [parse_cr(self.mon_store.get(n).get("cr"), None) for n in others + [name]]
+            options = suggest_quantities(len(allies), level, crs[:-1], crs[-1], current)
+        except (ValueError, TypeError) as exc:
+            QMessageBox.warning(self, "Check roster", str(exc))
+            return
+        labels = [f"{tier}  ·  {name} × {count}" for tier, count in options.items()]
+        choice, ok = QInputDialog.getItem(
+            self, "Suggest quantities",
+            f"Current count: {current}. Choose a new total by estimated difficulty.\n"
+            "Other enemies stay fixed. Only reachable tiers with 1–100 copies appear.",
+            labels, list(options).index("Medium") if "Medium" in options else 0, False)
+        if not ok:
+            return
+        count = list(options.values())[labels.index(choice)]
+        items = (self.enemy_list.item(i) for i in range(self.enemy_list.count()))
+        item = next((i for i in items if i.data(Qt.UserRole)[0] == name), None)
+        if item is None:
+            item = QListWidgetItem(self.enemy_list)
+        self._set_enemy(item, name, count)
+        self.enemy_list.setCurrentItem(item)
+        self.enemy_combo.setCurrentIndex(-1)
+        self.enemy_combo.clearEditText()
         self.update_difficulty()
 
     def remove_from_list(self, list_widget):
@@ -958,15 +1018,16 @@ class EncounterBuilderTab(QWidget):
         dialog = QDialog(parent)
         dialog.setWindowTitle("Simulate encounter")
         layout = QVBoxLayout(dialog)
-        layout.addWidget(QLabel(mode + " · 10 trials"))
+        trials = self.trials_spin.value()
+        layout.addWidget(QLabel(f"{mode} · {trials} trials"))
         bar = QtWidgets.QProgressBar()
-        bar.setRange(0, 10)
+        bar.setRange(0, trials)
         bar.setValue(0)
         layout.addWidget(bar)
         cancel = QPushButton("Cancel")
         cancel.clicked.connect(dialog.reject)
         layout.addWidget(cancel)
-        job = SimulationJob(roster, grid)
+        job = SimulationJob(roster, grid, trials)
         job.progress.connect(bar.setValue)
         job.finished.connect(dialog.accept)
         job.start()
@@ -1097,6 +1158,20 @@ class EncounterBuilderTab(QWidget):
         desc_lbl.setAlignment(Qt.AlignCenter)
         desc_lbl.setStyleSheet("font-style: italic; padding: 4px 0 8px 0;")
         layout.addWidget(desc_lbl)
+
+        advice = {
+            "TPK": "Try fewer enemies or a weaker lead monster, then rerun the trials.",
+            "Deadly": "To reduce losses, remove one enemy or split the fight into waves.",
+            "Hard": "For a gentler fight, reduce the largest group or provide cover.",
+            "Medium": "Keep this roster for moderate pressure. Check individual death rates below.",
+            "Easy": "For more pressure, add one enemy and compare the next trial batch.",
+            "Trivial": "For a challenge, try a stronger enemy or a larger group.",
+        }
+        hint = QLabel(advice.get(rating_label, "") + (
+            " Check paths and starting positions for inconclusive trials." if incomplete else
+            " Run more trials before relying on a small sample." if len(resolved) < 10 else ""))
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
 
         # ── Detailed Results ─────────────────────────────────────────────
         results_text = QTextEdit()

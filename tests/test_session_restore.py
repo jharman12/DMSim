@@ -171,8 +171,64 @@ class SessionRestore(unittest.TestCase):
                 patch('engine.combat.rollDice', return_value=[12]), \
                 patch('engine.combat.takeDmg') as damage:
             w.takeTurnButton()
+        self.assertEqual(w.turn_action_panel.status.values['Action'].text(), 'Used')
         self.assertEqual([call.args[1] for call in damage.call_args_list],
                          [grid.arrayCenters[target]] * 2)
+
+    def test_bonus_tab_resume_and_resources(self):
+        from engine.combat import myAction
+        w, left, right = self.weapon_turn()
+        panel = w.turn_action_panel
+        w.actor.speed = 15
+        w.controller.actor_moved.emit(w.actor, left, 15)
+        self.assertEqual(panel.status.values['Movement'].text(), '15/30 ft')
+        w.actor.health -= 3
+        w.controller.hp_changed.emit(w.actor, w.actor.health, w.actor.maxHealth)
+        self.assertEqual(panel.status.bar.value(), w.actor.health)
+        w.actor.spells['Test spell'] = dict(lvl=1, range='30 ft', area='')
+        coord = w.turnChoice.currCoord
+        w.turnChoices.append(myAction('Test spell', 'Sdmg', 0, 1, coord, coord, [],
+                                      action_type='bonus_action'))
+        panel.update_turn_panel(w.actor, w.turnChoices, w.turnChoice)
+        panel.action_dropdown.setCurrentText('Shortsword')
+        w.updateTargets([left])
+        panel.pages.setCurrentIndex(1)
+        self.assertTrue(w._targeting_bonus)
+        self.assertEqual(w.map_view.spellRange, 6)
+        w.updateTargets([right])
+        state = self.save(w)
+        dest = self.window(state['encounter'])
+        dest.restore_from_save(state)
+        panel = dest.turn_action_panel
+        self.assertEqual(panel.pages.currentIndex(), 1)
+        self.assertEqual(panel.bonus_targets_label.text(), 'Goblin 2')
+        self.assertEqual(dest._bonus_choice.targets, [dest.myEncounter.map._coord_list[right]])
+        with patch.object(dest.controller, 'take_action') as take:
+            dest.bonusTurnButton()
+            take.assert_called_once()
+        self.assertEqual(panel.status.values['Bonus'].text(), 'Used')
+        panel.pages.setCurrentIndex(0)
+        self.assertTrue(dest.map_view.spellAreaCheck)
+        self.assertEqual(panel.attack_targets.assigned, [dest.myEncounter.map._coord_list[left]])
+
+    def test_bonus_spell_cannot_leave_disabled_action_selected(self):
+        from engine.combat import myAction
+        w, _, _ = self.weapon_turn()
+        panel = w.turn_action_panel
+        coord = w.turnChoice.currCoord
+        for name, kind in [('Blast', 'action'), ('Spark', 'bonus_action')]:
+            w.actor.spells[name] = dict(lvl=1, range='30 ft', area='')
+            w.turnChoices.append(myAction(name, 'Sdmg', 0, 1, coord, coord, [],
+                                          action_type=kind))
+        panel.update_turn_panel(w.actor, w.turnChoices, w.turnChoice)
+        panel.action_dropdown.setCurrentText('Blast')
+        panel.pages.setCurrentIndex(1)
+        with patch.object(w.controller, 'take_action'):
+            w.bonusTurnButton()
+        combo = panel.action_dropdown
+        self.assertFalse(combo.model.item(combo.findText('Blast')).isEnabled())
+        self.assertNotEqual(combo.currentText(), 'Blast')
+        self.assertFalse(w.map_view.spellAreaCheck)
 
     def test_split_weapon_targets_and_reselection(self):
         w, left, right = self.weapon_turn()
@@ -221,6 +277,10 @@ class SessionRestore(unittest.TestCase):
             with patch.object(interactiveEncounter, 'calcTurn', side_effect=AssertionError):
                 dest.restore_from_save(data)
             self.assertEqual((dest.actor.speed, dest.actor.reaction), (5, 0))
+            values = dest.turn_action_panel.status.values
+            for key in ('Action', 'Bonus', 'Reaction'):
+                self.assertEqual(values[key].text(), 'Used')
+            self.assertTrue(values['Movement'].text().startswith('5/'))
             self.assertFalse(dest.actor.hasAction)
             self.assertFalse(dest.actor.hasBonusAction)
             self.assertFalse(dest.turn_action_panel.take_turn_button.isEnabled())

@@ -49,7 +49,7 @@ _COUNT_MULTIPLIERS = [
 ]
 
 
-def parse_cr(cr_str) -> float:
+def parse_cr(cr_str, fallback=0.0):
     """Convert a CR string like '1/4' or '5' to a float."""
     s = str(cr_str).strip()
     if "/" in s:
@@ -57,11 +57,11 @@ def parse_cr(cr_str) -> float:
         try:
             return float(parts[0]) / float(parts[1])
         except (ValueError, ZeroDivisionError):
-            return 0.0
+            return fallback
     try:
         return float(s)
     except ValueError:
-        return 0.0
+        return fallback
 
 
 def enemy_count_multiplier(enemy_count: int, party_size: int) -> float:
@@ -109,7 +109,11 @@ def calculate_difficulty(party_size: int, avg_level: int, enemy_crs: list) -> st
     mult = enemy_count_multiplier(len(enemy_crs), party_size)
     adjusted_xp = total_xp * mult
 
-    easy, medium, hard, deadly = xp_thresholds(party_size, avg_level)
+    return _rating(adjusted_xp, xp_thresholds(party_size, avg_level))
+
+
+def _rating(adjusted_xp, thresholds):
+    easy, medium, hard, deadly = thresholds
 
     if adjusted_xp >= deadly:
         return "Deadly"
@@ -120,3 +124,21 @@ def calculate_difficulty(party_size: int, avg_level: int, enemy_crs: list) -> st
     if adjusted_xp >= easy:
         return "Easy"
     return "Trivial"
+
+
+def suggest_quantities(party_size, avg_level, fixed_crs, monster_cr, current=0, limit=100):
+    """Nearest total count for each attainable tier with the other enemies held fixed."""
+    if not party_size:
+        return {}
+    if any(cr not in _CR_TO_XP for cr in [*fixed_crs, monster_cr]):
+        raise ValueError("Each monster needs a supported challenge rating to suggest quantities.")
+    base = sum(_CR_TO_XP[cr] for cr in fixed_crs)
+    thresholds = xp_thresholds(party_size, avg_level)
+    choices = {}
+    for count in range(1, limit + 1):
+        xp = base + count * _CR_TO_XP[monster_cr]
+        adjusted = xp * enemy_count_multiplier(len(fixed_crs) + count, party_size)
+        tier = _rating(adjusted, thresholds)
+        if tier not in choices or abs(count - current) < abs(choices[tier] - current):
+            choices[tier] = count
+    return choices

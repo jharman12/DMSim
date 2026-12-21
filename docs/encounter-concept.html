@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DMSim · Encounter design study</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#10171e;color:#f3f4ee;font:15px/1.45 "Segoe UI",sans-serif;color-scheme:dark}
+main{max-width:1260px;margin:auto;padding:0 4vw}
+header,footer,.row,section{display:flex;align-items:center;gap:12px}
+header{padding:18px 0;border-bottom:1px solid #344049}
+strong{font-size:19px}small,label,aside{color:#aec0cd;font-size:14px}
+.gold,summary{color:#f1c283}
+.push{margin-left:auto}
+button,select,input{font:inherit;color:inherit;background:#23313d;border:1px solid #43515e;border-radius:7px;padding:8px 14px;cursor:pointer}
+button:hover,select:hover{border-color:#efbf82}
+button:disabled{opacity:.45;cursor:default}
+.primary{background:#f2c68a;color:#211c17;font-weight:650;border-color:transparent}
+select{max-width:100%}
+section{margin:24px 0;flex-wrap:wrap}
+input{background:transparent;border-color:transparent;padding:3px 0;font:32px Georgia,serif;cursor:text;min-width:200px;width:55%}
+input:hover{border-bottom-color:#748593}
+article{display:grid;grid-template-columns:1fr 1.1fr;gap:22px}
+.panel,figure,dialog{background:#18232d;border:1px solid #344550;border-radius:14px;overflow:hidden;margin:0}
+.panel,dialog{padding:20px}
+h2{margin:0;font-size:17px}
+.row{min-height:50px;flex-wrap:wrap}
+.enemy{border-top:1px solid #33424d;min-height:58px}
+.enemy button{padding:2px;width:34px;font-size:19px}
+output{min-width:20px;text-align:center}
+.pill{padding:4px 10px;border-radius:6px;background:#233e40;color:#a7e9d4;font-weight:600}
+figure{display:flex;flex-direction:column}
+.map{background:center / cover url('../App/Maps/TestingMap.webp');flex:1;min-height:245px;position:relative}
+.map span{position:absolute;bottom:14px;left:16px;background:#111b22ed;padding:6px 10px;border-radius:6px}
+figcaption{padding:9px 18px}
+summary{cursor:pointer}
+footer{position:sticky;bottom:0;background:#10171efa;border-top:1px solid #344550;margin-top:20px;padding:18px 0;flex-wrap:wrap}
+dialog{max-width:min(440px,90vw);color:inherit}
+dialog::backdrop{background:#060a10bb}
+@media(max-width:850px){article{grid-template-columns:1fr}input{width:100%}header,footer{flex-wrap:wrap}.row{gap:8px}footer{position:static}}
+</style>
+<main>
+<header><strong><span class="gold">◇</span> DMSim</strong><small>/ &nbsp; Encounters</small>
+<small class="push">Interactive concept · Session only</small></header>
+<section><input id="title" aria-label="Encounter name" value="Ambush at the crossing" maxlength="60">
+<label class="push" for="presets">Start from</label>
+<select id="presets"><option>River ambush</option><option>Forest patrol</option><option>Empty roster</option></select></section>
+<article>
+<div class="panel">
+<div class="row"><h2>Party</h2><select class="push" id="party" aria-label="Party preset"><option value="4">The Lanterns · 4 heroes</option><option value="3">Night Watch · 3 heroes</option></select></div>
+<aside id="names"></aside>
+<div class="row" style="margin:18px 0 4px"><h2>Enemies</h2><small id="count" class="push"></small></div>
+<div id="roster"></div>
+<details style="margin-top:14px"><summary>How difficulty is estimated</summary>
+<small>All heroes are level 3. The estimate uses the app’s XP thresholds and group multiplier. Terrain and placement are excluded.</small></details>
+</div>
+<figure><div class="map" id="map"><span id="scene">River crossing</span></div>
+<figcaption class="row"><h2>Battle map</h2><select class="push" id="art" aria-label="Battle map"><option>River crossing</option><option>Underdark</option><option>Boneyard</option></select></figcaption></figure>
+</article>
+<footer><div aria-live="polite"><strong id="rating" class="pill"></strong> &nbsp; <small id="xp"></small></div>
+<small class="push" id="state" role="status"></small><button id="save">Save draft</button>
+<button class="primary" id="open">Review setup →</button></footer>
+<dialog id="review"><h2 id="heading"></h2><p id="summary"></p><p id="lineup"></p>
+<p><small>The next screen would let you place tokens and paint fog before starting initiative. This preview ends here.</small></p>
+<form method="dialog"><button class="primary">Back to setup</button></form></dialog>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const monsters=[['Goblin','¼',50],['Wolf','¼',50],['Ogre','2',450]]
+const presets=[[4,2,0],[0,2,1],[0,0,0]]
+const maps=['TestingMap.webp','Underdark.jpg','Boneyard.png']
+let qty=presets[0].slice()
+function estimate(n,xp,heroes){
+  const adjusted=xp*(n<=1?1:n===2?1.5:n<=6?2:n<=10?2.5:n<=14?3:4)
+  const tier=[75,150,225,400].filter(x=>adjusted>=heroes*x).length
+  return [adjusted,n?['Trivial','Easy','Medium','Hard','Deadly'][tier]:'Add enemies']
+}
+monsters.forEach(([name,cr],i)=>{
+  const row=document.createElement('div')
+  row.className='row enemy'
+  row.innerHTML='<b>'+name+'</b><small>CR '+cr+'</small><button class="push" aria-label="Remove one '+name+'">−</button><output id="q'+i+'"></output><button aria-label="Add one '+name+'">+</button>'
+  row.querySelectorAll('button').forEach((button,j)=>{
+    button.onclick=()=>{qty[i]+=j?1:-1;render()}
+  })
+  el('roster').append(row)
+})
+function render(){
+  let n=0,xp=0
+  qty.forEach((v,i)=>{
+    n+=v
+    xp+=monsters[i][2]*v
+    const out=el('q'+i)
+    out.value=v
+    out.previousElementSibling.disabled=v===0
+    out.nextElementSibling.disabled=v===100
+  })
+  const heroes=Number(el('party').value)
+  const [adjusted,rating]=estimate(n,xp,heroes)
+  el('names').textContent=(heroes===4?'Ada, Finn, Mira, Tor':'Bram, Isla, Oren')+' · Level 3'
+  el('count').textContent=n+' total'
+  el('rating').textContent=rating
+  el('xp').textContent=adjusted.toLocaleString()+' adjusted XP'
+  el('scene').textContent=el('art').value
+  el('map').style.backgroundImage='url("../App/Maps/'+maps[el('art').selectedIndex]+'")'
+  el('state').textContent='Unsaved draft'
+  el('open').disabled=!n
+}
+el('presets').onchange=()=>{qty=presets[el('presets').selectedIndex].slice();render()}
+el('party').onchange=el('art').onchange=el('title').oninput=render
+el('open').onclick=()=>{
+  el('heading').textContent=el('title').value.trim()||'Untitled encounter'
+  el('summary').textContent=el('scene').textContent+' · '+el('rating').textContent+' · '+el('names').textContent
+  el('lineup').textContent=qty.map((v,i)=>v?monsters[i][0]+' × '+v:'').filter(Boolean).join(' · ')
+  el('review').showModal()
+}
+const key='dmsim-design-preview-v1'
+el('save').onclick=()=>{
+  try{
+    sessionStorage.setItem(key,JSON.stringify([qty,...['presets','party','art','title'].map(id=>el(id).value)]))
+    el('state').textContent='Saved in this tab'
+  }catch{el('state').textContent='Storage unavailable'}
+}
+render()
+try{
+  const saved=JSON.parse(sessionStorage.getItem(key))
+  if(saved){
+    qty=saved[0]
+    ;['presets','party','art','title'].forEach((id,i)=>el(id).value=saved[i+1])
+    render()
+    el('state').textContent='Saved in this tab'
+  }
+}catch{}
+</script>
+</html>
