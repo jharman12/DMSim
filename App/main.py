@@ -1,11 +1,11 @@
 from PyQt5.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QTabWidget, QHBoxLayout, QTabBar,
+    QMainWindow, QWidget, QVBoxLayout, QTabWidget, QHBoxLayout,
     QPushButton, QMessageBox, QLabel, QApplication, QAction, QActionGroup,
     QListWidget, QDialog, QLineEdit, QSpinBox, QGroupBox, QListWidgetItem,
-    QFileDialog, QComboBox, QTextEdit, QProgressDialog, QInputDialog,
+    QFileDialog, QComboBox, QTextEdit, QInputDialog,
     QScrollArea, QShortcut,
 )
-from PyQt5.QtCore import Qt, pyqtSignal, QEvent, QSettings
+from PyQt5.QtCore import Qt, pyqtSignal, QEvent, QSettings, QThread
 from PyQt5.QtGui import QPixmap, QKeySequence
 
 import pathlib
@@ -13,7 +13,6 @@ import json
 import pickle
 import sys
 import argparse
-import traceback
 import shutil
 from pathlib import Path
 
@@ -25,6 +24,7 @@ else:
     sys.path.insert(1, str(_root))
     sys.path.insert(2, str(_root / 'App'))
 
+from app_paths import atomic_write, DATA_ROOT as _data_root
 from newCharWindow import CharacterEditor, CharacterStore
 from monsterWindow import MonsterEditor, MonsterStore
 from spellEditor import SpellEditorTab
@@ -32,13 +32,13 @@ from TestingMap import MapWidget
 from model.player import createPartyList
 from model.monster import createMonsterList
 from model.Interactive.interactiveEncounter import interactiveEncounter
-from model.Simulation.encounterSim import Encounter
+from model.Simulation.encounterSim import Encounter, SimulationCancelled
 from controller import SimController
-from engine.difficulty import calculate_difficulty, parse_cr
+from engine.difficulty import calculate_difficulty, parse_cr, suggest_quantities
 import engine.utils as _engine_utils
 
-_SAVED_OBJS = _root / "actors" / "savedObjs"
-_DEFAULT_MAP = _root / "App" / "Maps" / "TestingMap.webp"
+_SAVED_OBJS = _data_root / "actors" / "savedObjs"
+_DEFAULT_MAP = _data_root / "App" / "Maps" / "TestingMap.webp"
 
 
 def _resolve_map_image(path: str) -> str:
@@ -46,26 +46,16 @@ def _resolve_map_image(path: str) -> str:
     if path:
         p = Path(path)
         if not p.is_absolute():
-            p = _root / p
+            p = _data_root / p
         if p.exists():
             return str(p)
     return str(_DEFAULT_MAP)
 
 
-'''
-
-fix model to run to grade combat through model interactions
-add spell creation window
-add default map image if none is provided
-
-move spell area button next to targets input
-
-Add auto generate encounter by difficulty
-'''
 class EncounterStore:
     def __init__(self, file_path=None):
         if file_path is None:
-            file_path = _root / "actors" / "savedObjs" / "encounters.json"
+            file_path = _data_root / "actors" / "savedObjs" / "encounters.json"
         self.file_path = Path(file_path)
         self.encounters = {}
         self.load()
@@ -82,11 +72,11 @@ class EncounterStore:
             self.encounters = {}
 
     def save(self):
-        with open(self.file_path, "w", encoding="utf-8") as f:
-            json.dump(self.encounters, f, indent=4)
+        atomic_write(self.file_path, json.dumps(self.encounters, indent=4).encode())
 
     def add_encounter(self, name, party, npcs, enemies, numHexes, mapImage):
-        self.encounters[name] = {
+        record = {
+            **self.encounters.get(name, {}),
             "name": name,
             "party": party,
             "npcs": npcs,
@@ -94,23 +84,18 @@ class EncounterStore:
             "numHexes": numHexes,
             "mapImage": mapImage
         }
-        self.save()
+        self._commit({**self.encounters, name: record})
+
+    def _commit(self, records):
+        atomic_write(self.file_path, json.dumps(records, indent=4).encode())
+        self.encounters = records
 
     def delete_encounter(self, name):
         if name in self.encounters:
-            del self.encounters[name]
-            self.save()
+            self._commit({k: v for k, v in self.encounters.items() if k != name})
 
     def get_encounter(self, name):
         return self.encounters.get(name)
-
-class Spacing:
-    XS = 2
-    SM = 4
-    MD = 8
-    LG = 12
-    XL = 16
-    XXL = 24
 
 
 class TextScale:
@@ -131,20 +116,10 @@ class TextScale:
     }
 
     
-    max_BASE = 24
-    min_BASE = 6
-
     @classmethod
     def size(cls, scale):
         return int(cls.BASE * cls.SCALE_MAP[scale])
-    
-    @classmethod
-    def increase(self):
-        self.BASE = min(self.BASE + .2, self.max_BASE)
 
-    @classmethod
-    def decrease(self):
-        self.BASE = max(self.BASE - .2, self.min_BASE)
 
 from PyQt5.QtGui import QFont
 
@@ -158,6 +133,28 @@ def set_font(widget, size, weight=QFont.Normal, monospace=False):
     font.setWeight(weight)
     widget.setFont(font)
 
+class SimulationJob(QThread):
+    progress = pyqtSignal(int)
+
+    def __init__(self, roster, grid, trials=10):
+        super().__init__()
+        self.trials = trials
+        self.roster = roster
+        self.grid = grid
+        self.result = None
+        self.error = None
+
+    def run(self):
+        try:
+            self.result = Encounter(*self.roster, self.trials, prepared_map=self.grid,
+                                    cancelled=self.isInterruptionRequested,
+                                    progress_callback=lambda n, total: self.progress.emit(n))
+        except SimulationCancelled:
+            pass
+        except (Exception, SystemExit) as exc:
+            self.error = str(exc) or type(exc).__name__
+
+
 class EncounterBuilderTab(QWidget):
     
     def __init__(self, start_callback, main_window, char_store, mon_store, enc_store):
@@ -169,181 +166,175 @@ class EncounterBuilderTab(QWidget):
         self.mon_store = mon_store
         self.enc_store = enc_store
 
-        # Wrap all content in a scroll area so the tab is scrollable on small windows
-        _content = QWidget()
-        layout = QVBoxLayout(_content)
-        layout.setContentsMargins(12, 12, 12, 12)
+        self._deleted = None
+        self._recent = []
+        self._saved_name = None
+        self._baseline = None
+        outer = QVBoxLayout(self)
+        outer.setSpacing(10)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        body = QWidget()
+        scroll.setWidget(body)
+        outer.addWidget(scroll)
+        layout = QVBoxLayout(body)
         layout.setSpacing(12)
 
-        _scroll = QScrollArea()
-        _scroll.setWidget(_content)
-        _scroll.setWidgetResizable(True)
-        _scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        _scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
-        _outer = QVBoxLayout(self)
-        _outer.setContentsMargins(0, 0, 0, 0)
-        _outer.addWidget(_scroll)
+        def button(row, text, slot, tip=None):
+            btn = QPushButton(text)
+            btn.clicked.connect(slot)
+            if tip:
+                btn.setToolTip(tip)
+            row.addWidget(btn)
+            return btn
 
-        # Encounter Management
-        enc_group = QGroupBox("Encounters")
-        enc_layout = QVBoxLayout()
-        enc_layout.setContentsMargins(10, 10, 10, 10)
-        enc_layout.setSpacing(8)
-        # Search bar
+        # Saved encounters are independent from the active draft.
+        self.library = QDialog(self)
+        self.library.setWindowTitle("Saved encounters")
+        self.library.resize(520, 440)
+        library = QVBoxLayout(self.library)
         self.enc_search = QLineEdit()
-        self.enc_search.setPlaceholderText("Search encounters...")
+        self.enc_search.setPlaceholderText("Find an encounter…")
         self.enc_search.textChanged.connect(self.filter_encounters)
-        enc_layout.addWidget(self.enc_search)
+        library.addWidget(self.enc_search)
         self.enc_list = QListWidget()
-        self.enc_list.setMinimumHeight(200)
+        self.enc_list.itemDoubleClicked.connect(self._accept_library)
+        self.enc_search.returnPressed.connect(self._accept_library)
+        self._party_only = False
+        library.addWidget(self.enc_list)
+        actions = QHBoxLayout()
+        library.addLayout(actions)
+        button(actions, "Delete", self.delete_encounter).setAutoDefault(False)
+        self.undo_delete_btn = button(actions, "Undo delete", self.undo_delete)
+        self.undo_delete_btn.hide()
+        actions.addStretch()
+        button(actions, "Use party", self.use_party)
+        button(actions, "Open", self.edit_encounter).setProperty("class", "primary")
+        for btn in self.library.findChildren(QPushButton):
+            btn.setAutoDefault(False)
         self.update_enc_list()
-        enc_layout.addWidget(self.enc_list)
-        enc_buttons = QHBoxLayout()
-        enc_buttons.setSpacing(6)
-        new_enc_btn = QPushButton("New")
-        new_enc_btn.setMinimumHeight(30)
-        new_enc_btn.setToolTip("Create a new empty encounter")
-        new_enc_btn.clicked.connect(self.new_encounter)
-        edit_enc_btn = QPushButton("Edit")
-        edit_enc_btn.setMinimumHeight(30)
-        edit_enc_btn.setToolTip("Load the selected encounter into the editor")
-        edit_enc_btn.clicked.connect(self.edit_encounter)
-        save_enc_btn = QPushButton("Save")
-        save_enc_btn.setMinimumHeight(30)
-        save_enc_btn.setToolTip("Save the current encounter details (Ctrl+S)")
-        save_enc_btn.clicked.connect(self.save_encounter)
-        del_enc_btn = QPushButton("Delete")
-        del_enc_btn.setMinimumHeight(30)
-        del_enc_btn.setToolTip("Permanently delete the selected encounter")
-        del_enc_btn.clicked.connect(self.delete_encounter)
-        load_enc_btn = QPushButton("▶ Start")
-        load_enc_btn.setMinimumHeight(30)
-        load_enc_btn.setToolTip("Start combat with the selected encounter (F5)")
-        load_enc_btn.setProperty("class", "primary")
-        load_enc_btn.clicked.connect(self.load_encounter)
-        enc_buttons.addWidget(new_enc_btn)
-        enc_buttons.addWidget(edit_enc_btn)
-        enc_buttons.addWidget(save_enc_btn)
-        enc_buttons.addWidget(del_enc_btn)
-        enc_buttons.addWidget(load_enc_btn)
-        enc_layout.addLayout(enc_buttons)
 
-        # Resume saved combat button (loads a .dmsave file)
-        resume_btn = QPushButton("▶ Resume Saved Combat")
-        resume_btn.setMinimumHeight(30)
-        resume_btn.setToolTip("Load a previously saved mid-combat .dmsave file")
-        resume_btn.clicked.connect(self.load_saved_combat)
-        enc_layout.addWidget(resume_btn)
-
-        enc_group.setLayout(enc_layout)
-        layout.addWidget(enc_group)
-
-        # Encounter Details Group
-        details_group = QGroupBox("Encounter Details")
-        details_layout = QVBoxLayout()
-        details_layout.setContentsMargins(10, 10, 10, 10)
-        details_layout.setSpacing(8)
-
-        # Name
-        name_layout = QHBoxLayout()
-        name_layout.addWidget(QLabel("Name:"))
+        tools = QHBoxLayout()
+        layout.addLayout(tools)
+        button(tools, "New", self.new_encounter)
+        button(tools, "Open saved…", self._show_library)
+        button(tools, "Duplicate", self.duplicate_encounter)
+        self.recent_btn = button(tools, "Recent", self.open_recent)
+        self.recent_btn.hide()
+        tools.addStretch()
+        button(tools, "Resume combat…", self.load_saved_combat)
+        title = QHBoxLayout()
+        layout.addLayout(title)
         self.name_edit = QLineEdit()
-        name_layout.addWidget(self.name_edit)
-        details_layout.addLayout(name_layout)
+        self.name_edit.setPlaceholderText("Encounter name")
+        self.name_edit.setAccessibleName("Encounter name")
+        self.name_edit.setObjectName("draftTitle")
+        title.addWidget(self.name_edit, 1)
+        self.draft_status = QLabel()
+        title.addWidget(self.draft_status)
+        button(title, "Save draft", self.save_encounter, "Save the visible draft (Ctrl+S)")
 
-        # Num Hexes
-        hex_layout = QHBoxLayout()
-        hex_layout.addWidget(QLabel("Num Hexes:"))
+        cards = QHBoxLayout()
+        cards.setSpacing(12)
+        layout.addLayout(cards, 1)
+        self.setup_lists(cards)
+        map_group = QGroupBox("Battle map")
+        cards.addWidget(map_group, 3)
+        maps = QVBoxLayout(map_group)
+        self._map_preview = QLabel()
+        self._map_preview.setAlignment(Qt.AlignCenter)
+        self._map_preview.setMinimumSize(190, 110)
+        self._map_preview.setSizePolicy(QtWidgets.QSizePolicy.Ignored, QtWidgets.QSizePolicy.Expanding)
+        self._map_preview.setWordWrap(True)
+        self._map_preview.installEventFilter(self)
+        maps.addWidget(self._map_preview, 1)
+        self.map_edit = QLineEdit()
+        self.map_edit.setReadOnly(True)
+        self.map_edit.setPlaceholderText("Default map")
+        self.map_edit.textChanged.connect(self._update_map_preview)
+        maps.addWidget(self.map_edit)
+        choices = QHBoxLayout()
+        maps.addLayout(choices)
+        button(choices, "Choose", self.select_saved_map)
+        button(choices, "Import", self.import_map_image)
+        button(choices, "Reset", self.map_edit.clear)
+        grid = QHBoxLayout()
+        maps.addLayout(grid)
+        grid.addWidget(QLabel("Grid density"))
         self.hex_spin = QSpinBox()
         self.hex_spin.setRange(5, 100)
         self.hex_spin.setValue(20)
-        hex_layout.addWidget(self.hex_spin)
-        details_layout.addLayout(hex_layout)
+        self.hex_spin.setToolTip("Higher values fit more, smaller hexes on the image.")
+        grid.addWidget(self.hex_spin)
+        self._update_map_preview("")
 
-        # Map Image
-        map_layout = QHBoxLayout()
-        map_layout.addWidget(QLabel("Map Image:"))
-        self.map_edit = QLineEdit()
-        self.map_edit.setReadOnly(True)
-        self.map_edit.setPlaceholderText("(default map)")
-        self.map_edit.textChanged.connect(self._update_map_preview)
-        map_layout.addWidget(self.map_edit)
-        import_map_btn = QPushButton("📥 Import New Map")
-        import_map_btn.setToolTip("Choose an image from your drive and save it into App/Maps")
-        import_map_btn.clicked.connect(self.import_map_image)
-        saved_map_btn = QPushButton("🗺 Select Saved Map")
-        saved_map_btn.setToolTip("Pick from maps already imported into App/Maps")
-        saved_map_btn.clicked.connect(self.select_saved_map)
-        clear_btn = QPushButton("✕")
-        clear_btn.setFixedWidth(28)
-        clear_btn.setToolTip("Clear selection and use default map")
-        clear_btn.clicked.connect(lambda: self.map_edit.setText(""))
-        map_layout.addWidget(import_map_btn)
-        map_layout.addWidget(saved_map_btn)
-        map_layout.addWidget(clear_btn)
-        details_layout.addLayout(map_layout)
+        footer = QHBoxLayout()
+        outer.addLayout(footer)
+        self.party_size_label = QLabel()
+        self.party_level_label = QLabel()
+        self.total_cr_label = QLabel()
+        self.difficulty_label = QLabel()
+        self.difficulty_label.setObjectName("difficulty")
+        for caption, value in (("Allies", self.party_size_label), ("Avg level", self.party_level_label),
+                               ("Enemy CR", self.total_cr_label), ("Difficulty", self.difficulty_label)):
+            footer.addWidget(QLabel(caption))
+            footer.addWidget(value)
+            footer.addSpacing(6)
+        footer.addStretch()
+        footer.addWidget(QLabel("Trials"))
+        self.trials_spin = QSpinBox()
+        self.trials_spin.setRange(1, 1000)
+        self.trials_spin.setValue(10)
+        self.trials_spin.setAccessibleName("Simulation trials")
+        self.trials_spin.setToolTip("Number of trials for quick estimates and prepared maps")
+        footer.addWidget(self.trials_spin)
+        self.simulate_btn = button(footer, "Simulate", self.simulate_encounter,
+                                   "Quick estimate on a neutral grid")
+        self.open_btn = button(footer, "Open map", self.load_encounter, "Prepare positions and fog (F5)")
+        self.open_btn.setObjectName("openMap")
+        for key, slot in (("Ctrl+S", self.save_encounter), ("F5", self.load_encounter)):
+            QShortcut(QKeySequence(key), self, slot, context=Qt.WidgetWithChildrenShortcut)
+        self.name_edit.textChanged.connect(self._update_status)
+        self.hex_spin.valueChanged.connect(self._update_status)
+        self.map_edit.textChanged.connect(self._update_status)
+        self.mon_store.catalogChanged.connect(self.refresh_catalog)
+        self.set_current_data({})
 
-        # Map preview thumbnail
-        self._map_preview = QLabel()
-        self._map_preview.setFixedSize(240, 135)
-        self._map_preview.setAlignment(Qt.AlignCenter)
-        self._map_preview.setStyleSheet("border: 1px solid #555; background: #222;")
-        details_layout.addWidget(self._map_preview)
-        self._update_map_preview("")  # load default preview
+    def refresh_catalog(self):
+        self.avail_chars = self.char_store.get_names()
+        self.avail_mons = self.mon_store.get_playable_names()
+        for picker, names in ((self.party_combo, self.avail_chars), (self.npc_combo, self.avail_chars),
+                              (self.enemy_combo, self.avail_mons)):
+            text = picker.currentText()
+            picker.clear()
+            picker.addItems(names)
+            picker.setCurrentIndex(-1)
+            picker.setEditText(text)
+        self.update_difficulty()
 
-        details_group.setLayout(details_layout)
-        layout.addWidget(details_group)
+    def character_saved(self, name, add):
+        self.refresh_catalog()
+        if add:
+            self.party_combo.setCurrentText(name)
+            self.add_from_combo(self.party_combo, self.party_list)
+            self.allies.setCurrentIndex(0)
+            self.main_window.tabs.setCurrentWidget(self)
 
-        # Setup lists
-        self.setup_lists(layout)
-        
-        # Encounter Difficulty Group
-        self.setup_difficulty_group(layout)
+    def _update_status(self):
+        dirty = self._baseline != self.get_current_data()
+        self.draft_status.setText("Unsaved" if dirty else ("Saved" if self._saved_name else "New draft"))
 
-    def setup_difficulty_group(self, layout):
-        difficulty_group = QGroupBox("Encounter Difficulty")
-        difficulty_layout = QVBoxLayout()
-        difficulty_layout.setContentsMargins(10, 10, 10, 10)
-        difficulty_layout.setSpacing(8)
-        
-        # Party info layout
-        party_info_layout = QHBoxLayout()
-        party_info_layout.addWidget(QLabel("Party Size:"))
-        self.party_size_label = QLabel("0")
-        party_info_layout.addWidget(self.party_size_label)
-        
-        party_info_layout.addWidget(QLabel("Party Level:"))
-        self.party_level_label = QLabel("—")
-        party_info_layout.addWidget(self.party_level_label)
-        party_info_layout.addStretch()
-        difficulty_layout.addLayout(party_info_layout)
-        
-        # Difficulty info layout
-        difficulty_info_layout = QHBoxLayout()
-        difficulty_info_layout.addWidget(QLabel("Total Enemy CR:"))
-        self.total_cr_label = QLabel("0")
-        difficulty_info_layout.addWidget(self.total_cr_label)
-        
-        difficulty_info_layout.addWidget(QLabel("Difficulty:"))
-        self.difficulty_label = QLabel("—")
-        difficulty_info_layout.addWidget(self.difficulty_label)
-        difficulty_info_layout.addStretch()
-        difficulty_layout.addLayout(difficulty_info_layout)
-        
-        # Simulate button
-        simulate_btn = QPushButton("Simulate Encounter")
-        simulate_btn.setMinimumHeight(32)
-        simulate_btn.setToolTip("Run an automated simulation to estimate encounter difficulty")
-        simulate_btn.clicked.connect(self.simulate_encounter)
-        difficulty_layout.addWidget(simulate_btn)
-        
-        difficulty_group.setLayout(difficulty_layout)
-        layout.addWidget(difficulty_group)
+    def can_discard(self):
+        if self._baseline == self.get_current_data():
+            return True
+        return QMessageBox.question(
+            self, "Discard draft?", "Discard unsaved encounter changes?",
+            QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Cancel) == QMessageBox.Discard
 
     def setup_lists(self, layout):
         # Available characters and monsters
         self.avail_chars = self.char_store.get_names()
-        self.avail_mons = self.mon_store.get_names()
+        self.avail_mons = self.mon_store.get_playable_names()
 
         # Create group boxes
         party_group = QGroupBox("Party")
@@ -434,26 +425,59 @@ class EncounterBuilderTab(QWidget):
         remove_enemy_btn.setToolTip("Remove the selected enemy from the list")
         remove_enemy_btn.clicked.connect(lambda: self.remove_from_list(self.enemy_list))
         enemy_buttons.addWidget(add_enemy_btn)
+        suggest = QPushButton("Suggest count…")
+        suggest.setToolTip("Suggest quantities by difficulty for the chosen or highlighted monster")
+        suggest.clicked.connect(self.suggest_enemies)
         enemy_buttons.addWidget(remove_enemy_btn)
         enemy_layout.addLayout(enemy_buttons)
+        enemy_layout.addWidget(suggest)
         enemy_group.setLayout(enemy_layout)
 
-        lists_layout = QHBoxLayout()
-        lists_layout.addWidget(party_group)
-        lists_layout.addWidget(npc_group)
-        lists_layout.addWidget(enemy_group)
-        layout.addLayout(lists_layout)
+        self.allies = QTabWidget()
+        self.allies.addTab(party_group, "Party")
+        self.allies.addTab(npc_group, "NPCs")
+        party_group.setTitle("")
+        npc_group.setTitle("")
+        layout.addWidget(self.allies, 3)
+        layout.addWidget(enemy_group, 4)
+        for combo, hint in ((self.party_combo, "Find a character…"), (self.npc_combo, "Find an ally…"),
+                            (self.enemy_combo, "Find a monster…")):
+            combo.setInsertPolicy(QComboBox.NoInsert)
+            combo.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+            combo.setMinimumContentsLength(8)
+            combo.lineEdit().setPlaceholderText(hint)
+            combo.completer().setFilterMode(Qt.MatchContains)
+            combo.completer().setCompletionMode(QtWidgets.QCompleter.PopupCompletion)
+        for delta, text in ((-1, "−1"), (1, "+1")):
+            adjust = QPushButton(text)
+            adjust.setToolTip("Adjust selected enemy quantity")
+            adjust.clicked.connect(lambda checked, d=delta: self.adjust_quantity(d))
+            enemy_buttons.insertWidget(1, adjust)
+        reuse = QPushButton("Use saved party…")
+        reuse.clicked.connect(lambda: self._show_library(True))
+        party_layout.addWidget(reuse)
+
+    def eventFilter(self, watched, event):
+        if (watched is self._map_preview and event.type() == QEvent.Resize
+                and getattr(self, "_valid_map", False)):
+            self._scale_preview()
+        return super().eventFilter(watched, event)
+
+    def _scale_preview(self):
+        self._map_preview.setPixmap(self._preview_source.scaled(
+            self._map_preview.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     def _update_map_preview(self, path: str):
         """Refresh the thumbnail to show the selected map (or the default)."""
         resolved = _resolve_map_image(path)
-        px = QPixmap(resolved)
-        if px.isNull():
-            self._map_preview.setText("No preview")
+        selected = Path(path) if path else _DEFAULT_MAP
+        px = QPixmap(resolved) if (_data_root / selected).is_file() else QPixmap()
+        self._valid_map = not px.isNull()
+        if not self._valid_map:
+            self._map_preview.setText("Map unavailable · Select or reset")
         else:
-            self._map_preview.setPixmap(
-                px.scaled(240, 135, Qt.KeepAspectRatio, Qt.SmoothTransformation)
-            )
+            self._preview_source = px
+            self._scale_preview()
         # Update placeholder hint
         if path:
             self._map_preview.setToolTip(path)
@@ -462,7 +486,7 @@ class EncounterBuilderTab(QWidget):
 
     def import_map_image(self):
         """Pick any image from disk, copy it into App/Maps, and select it."""
-        maps_dir = _root / "App" / "Maps"
+        maps_dir = _data_root / "App" / "Maps"
         maps_dir.mkdir(parents=True, exist_ok=True)
 
         file_path, _ = QFileDialog.getOpenFileName(
@@ -499,7 +523,7 @@ class EncounterBuilderTab(QWidget):
 
     def select_saved_map(self):
         """Pick from maps already saved in App/Maps."""
-        maps_dir = _root / "App" / "Maps"
+        maps_dir = _data_root / "App" / "Maps"
         maps_dir.mkdir(parents=True, exist_ok=True)
 
         file_path, _ = QFileDialog.getOpenFileName(
@@ -527,58 +551,111 @@ class EncounterBuilderTab(QWidget):
     def _enemy_display(name: str, count: int) -> str:
         return f"{name} x {count}" if count > 1 else name
 
-    @staticmethod
-    def _enemy_parse(text: str) -> tuple:
-        """Parse 'Orc x 3' -> ('Orc', 3); 'Orc' -> ('Orc', 1)."""
-        if ' x ' in text:
-            parts = text.rsplit(' x ', 1)
-            try:
-                return parts[0], int(parts[1])
-            except ValueError:
-                pass
-        return text, 1
+    def _set_enemy(self, item, name, count):
+        item.setData(Qt.UserRole, (name, count))
+        item.setText(self._enemy_display(name, count))
 
-    def add_from_combo(self, combo, list_widget):
-        text = combo.currentText().strip()
-        if text and not any(list_widget.item(i).text() == text for i in range(list_widget.count())):
-            list_widget.addItem(text)
-            combo.setCurrentIndex(-1)  # Clear selection
-            # Update difficulty if adding to party or enemies
-            if list_widget == self.party_list or list_widget == self.enemy_list:
-                self.update_difficulty()
-
-    def add_multiple_enemies(self):
-        """Add enemies to the list, merging with existing entries of the same type."""
-        text = self.enemy_combo.currentText().strip()
-        quantity = self.enemy_qty_spin.value()
-        if not text:
+    def adjust_quantity(self, delta):
+        item = self.enemy_list.currentItem()
+        if item is None:
             return
-        # Find existing row with this name and increment its count
-        for i in range(self.enemy_list.count()):
-            item_name, item_count = self._enemy_parse(self.enemy_list.item(i).text())
-            if item_name == text:
-                self.enemy_list.item(i).setText(
-                    self._enemy_display(text, item_count + quantity)
-                )
-                self.enemy_combo.setCurrentIndex(-1)
-                self.update_difficulty()
-                return
-        # No existing entry — add a new grouped item
-        self.enemy_list.addItem(self._enemy_display(text, quantity))
-        self.enemy_combo.setCurrentIndex(-1)
+        name, count = item.data(Qt.UserRole)
+        if count + delta > 0:
+            self._set_enemy(item, name, count + delta)
+        else:
+            self.enemy_list.takeItem(self.enemy_list.row(item))
         self.update_difficulty()
 
-    def add_to_list(self, list_widget, avail):
-        item, ok = QInputDialog.getItem(self, "Select", "Choose:", avail, 0, False)
-        if ok and item:
-            list_widget.addItem(item)
+    def _read_picker(self, combo):
+        text = combo.currentText().strip()
+        if not text:
+            return None
+        index = combo.findText(text, Qt.MatchFixedString)
+        if index < 0:
+            QMessageBox.warning(self, "Unknown entry", f"Choose an existing entry for {text}.")
+            return None
+        name = combo.itemText(index)
+        combo.setCurrentIndex(-1)
+        combo.clearEditText()
+        return name
+
+    def add_from_combo(self, combo, list_widget):
+        text = self._read_picker(combo)
+        if text and not list_widget.findItems(text, Qt.MatchExactly):
+            list_widget.addItem(text)
+            self.update_difficulty()
+
+    def add_multiple_enemies(self):
+        name = self._read_picker(self.enemy_combo)
+        if not name:
+            return
+        quantity = self.enemy_qty_spin.value()
+        for i in range(self.enemy_list.count()):
+            item = self.enemy_list.item(i)
+            existing, count = item.data(Qt.UserRole)
+            if name == existing:
+                quantity += count
+                break
+        else:
+            item = QListWidgetItem(self.enemy_list)
+        self._set_enemy(item, name, quantity)
+        self.enemy_list.setCurrentItem(item)
+        self.update_difficulty()
+
+    def suggest_enemies(self):
+        """Offer explicit total counts without changing the draft until confirmed."""
+        data = self.get_current_data()
+        allies = data["party"] + data["npcs"]
+        row = self.enemy_list.currentItem()
+        typed = self.enemy_combo.currentText().strip()
+        index = self.enemy_combo.findText(typed, Qt.MatchFixedString)
+        name = self.enemy_combo.itemText(index)
+        if not typed and row is not None:
+            name = row.data(Qt.UserRole)[0]
+        if not allies or not name:
+            QMessageBox.information(self, "Suggest quantities",
+                                    "Add an ally and choose or highlight a monster first.")
+            return
+        others = [n for n in data["enemies"] if n != name]
+        current = len(data["enemies"]) - len(others)
+        try:
+            if any(not self.char_store.get(n) for n in allies):
+                raise ValueError("Resolve missing allies before adjusting the roster.")
+            for enemy in set(others + [name]):
+                error = self.mon_store.validation_error(enemy)
+                if error:
+                    raise ValueError(f"{enemy} — {error}")
+            level = sum(int(self.char_store.get(n).get("level", 1)) for n in allies) // len(allies)
+            crs = [parse_cr(self.mon_store.get(n).get("cr"), None) for n in others + [name]]
+            options = suggest_quantities(len(allies), level, crs[:-1], crs[-1], current)
+        except (ValueError, TypeError) as exc:
+            QMessageBox.warning(self, "Check roster", str(exc))
+            return
+        labels = [f"{tier}  ·  {name} × {count}" for tier, count in options.items()]
+        choice, ok = QInputDialog.getItem(
+            self, "Suggest quantities",
+            f"Current count: {current}. Choose a new total by estimated difficulty.\n"
+            "Other enemies stay fixed. Only reachable tiers with 1–100 copies appear.",
+            labels, list(options).index("Medium") if "Medium" in options else 0, False)
+        if not ok:
+            return
+        count = list(options.values())[labels.index(choice)]
+        items = (self.enemy_list.item(i) for i in range(self.enemy_list.count()))
+        item = next((i for i in items if i.data(Qt.UserRole)[0] == name), None)
+        if item is None:
+            item = QListWidgetItem(self.enemy_list)
+        self._set_enemy(item, name, count)
+        self.enemy_list.setCurrentItem(item)
+        self.enemy_combo.setCurrentIndex(-1)
+        self.enemy_combo.clearEditText()
+        self.update_difficulty()
 
     def remove_from_list(self, list_widget):
         current = list_widget.currentItem()
         if not current:
             return
         if list_widget == self.enemy_list:
-            item_name, item_count = self._enemy_parse(current.text())
+            item_name, item_count = current.data(Qt.UserRole)
             if item_count > 1:
                 dlg = QDialog(self)
                 dlg.setWindowTitle("Remove Enemies")
@@ -623,12 +700,11 @@ class EncounterBuilderTab(QWidget):
                 if new_count <= 0:
                     list_widget.takeItem(list_widget.row(current))
                 else:
-                    current.setText(self._enemy_display(item_name, new_count))
+                    self._set_enemy(current, item_name, new_count)
                 self.update_difficulty()
                 return
         list_widget.takeItem(list_widget.row(current))
-        if list_widget == self.party_list or list_widget == self.enemy_list:
-            self.update_difficulty()
+        self.update_difficulty()
 
     def get_current_data(self):
         party = [self.party_list.item(i).text() for i in range(self.party_list.count())]
@@ -636,7 +712,7 @@ class EncounterBuilderTab(QWidget):
         # Expand grouped entries: "Orc x 3" -> ["Orc", "Orc", "Orc"]
         enemies = []
         for i in range(self.enemy_list.count()):
-            name, count = self._enemy_parse(self.enemy_list.item(i).text())
+            name, count = self.enemy_list.item(i).data(Qt.UserRole)
             enemies.extend([name] * count)
         return {
             "name": self.name_edit.text(),
@@ -662,7 +738,10 @@ class EncounterBuilderTab(QWidget):
         from collections import Counter
         counts = Counter(data.get("enemies", []))
         for name, count in counts.items():
-            self.enemy_list.addItem(self._enemy_display(name, count))
+            self._set_enemy(QListWidgetItem(self.enemy_list), name, count)
+        self.enemy_list.setCurrentRow(0)
+        self._saved_name = data.get("name") if data.get("name") in self.enc_store.encounters else None
+        self._baseline = self.get_current_data() if self._saved_name or not data else None
         self.update_difficulty()
 
     def update_enc_list(self):
@@ -672,60 +751,173 @@ class EncounterBuilderTab(QWidget):
         filtered_names = [name for name in all_names if filter_text.lower() in name.lower()]
         for name in filtered_names:
             self.enc_list.addItem(name)
+        if filtered_names:
+            self.enc_list.setCurrentRow(0)
 
     def filter_encounters(self):
         self.update_enc_list()
 
-    def new_encounter(self):
-        self.set_current_data({})
+    def set_recent(self, names):
+        self._recent = [n for n in names if n in self.enc_store.encounters][:5]
+        self.recent_btn.setVisible(bool(self._recent))
 
-    def edit_encounter(self):
+    def _remember(self, name):
+        self.set_recent([name] + [n for n in self._recent if n != name])
+
+    def open_recent(self):
+        menu = QtWidgets.QMenu(self)
+        choices = {menu.addAction(name.replace("&", "&&")): name for name in self._recent}
+        action = menu.exec_(self.recent_btn.mapToGlobal(self.recent_btn.rect().bottomLeft()))
+        if action in choices and self.can_discard():
+            name = choices[action]
+            self.set_current_data(self.enc_store.get_encounter(name))
+            self._remember(name)
+        menu.deleteLater()
+
+    def new_encounter(self):
+        if self.can_discard():
+            self.set_current_data({})
+            self.name_edit.setFocus()
+
+    def duplicate_encounter(self):
+        self._saved_name = None
+        self.name_edit.setText((self.name_edit.text() + " copy").strip())
+        self.name_edit.setFocus()
+        self.name_edit.selectAll()
+
+    def _show_library(self, party_only=False):
+        self._party_only = party_only
+        self.library.setWindowTitle("Use a saved party" if party_only else "Saved encounters")
+        self.enc_search.setFocus()
+        self.enc_search.selectAll()
+        self.library.exec_()
+
+    def _accept_library(self):
+        if self._party_only:
+            self.use_party()
+        else:
+            self.edit_encounter()
+
+    def _selected(self):
         current = self.enc_list.currentItem()
         if not current:
-            QMessageBox.warning(self, "Warning", "Select an encounter to edit")
+            QMessageBox.warning(self, "Saved encounters", "Select an encounter first.")
+            return None
+        return self.enc_store.get_encounter(current.text())
+
+    def use_party(self):
+        data = self._selected()
+        if data is None:
             return
-        name = current.text()
-        encounter = self.enc_store.get_encounter(name)
-        self.set_current_data(encounter)
+        for name in data.get("party", []):
+            if not self.party_list.findItems(name, Qt.MatchExactly):
+                self.party_list.addItem(name)
+        self.allies.setCurrentIndex(0)
+        self.library.accept()
+        self.update_difficulty()
+
+    def edit_encounter(self):
+        data = self._selected()
+        if data is not None and self.can_discard():
+            self.set_current_data(data)
+            self._remember(self.enc_list.currentItem().text())
+            self.library.accept()
 
     def save_encounter(self):
         data = self.get_current_data()
-        name = data["name"]
+        name = data["name"].strip()
         if not name:
-            QMessageBox.warning(self, "Warning", "Enter a name for the encounter")
+            self.name_edit.setFocus()
+            QMessageBox.warning(self, "Missing name", "Enter a name for the encounter.")
             return
-        self.enc_store.add_encounter(name, data["party"], data["npcs"], data["enemies"], data["numHexes"], data["mapImage"])
+        if name != self._saved_name and name in self.enc_store.encounters:
+            if QMessageBox.question(self, "Replace encounter?", f"Replace {name}?",
+                                    QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+                return
+        try:
+            self.enc_store.add_encounter(name, data["party"], data["npcs"], data["enemies"],
+                                         data["numHexes"], data["mapImage"])
+        except OSError as exc:
+            QMessageBox.warning(self, "Could not save", str(exc))
+            return
+        self.name_edit.setText(name)
+        self._saved_name = name
+        self._baseline = self.get_current_data()
+        self._update_status()
+        self.enc_search.clear()
         self.update_enc_list()
-        if hasattr(self.main_window, 'show_status'):
-            self.main_window.show_status(f"Encounter '{name}' saved.", 4000)
+        self.enc_list.setCurrentItem(self.enc_list.findItems(name, Qt.MatchExactly)[0])
+        self._remember(name)
+        self.main_window.show_status(f"Saved {name}", 4000)
 
     def delete_encounter(self):
-        current = self.enc_list.currentItem()
-        if not current:
-            QMessageBox.warning(self, "Warning", "Select an encounter to delete")
+        data = self._selected()
+        if data is None:
             return
-        name = current.text()
-        self.enc_store.delete_encounter(name)
+        name = self.enc_list.currentItem().text()
+        if QMessageBox.question(self, "Delete encounter?", f"Delete {name} from saved encounters?",
+                                QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
+            return
+        try:
+            self.enc_store.delete_encounter(name)
+        except OSError as exc:
+            QMessageBox.warning(self, "Could not delete", str(exc))
+            return
+        self._deleted = name, data
+        self.undo_delete_btn.show()
+        self.set_recent(self._recent)
+        if name == self._saved_name:
+            self._saved_name = self._baseline = None
+            self._update_status()
         self.update_enc_list()
-        if hasattr(self.main_window, 'show_status'):
-            self.main_window.show_status(f"Encounter '{name}' deleted.", 4000)
+
+    def undo_delete(self):
+        if self._deleted is None:
+            return
+        name, data = self._deleted
+        if name in self.enc_store.encounters:
+            QMessageBox.warning(self, "Cannot restore", "Another encounter now uses this name.")
+            return
+        try:
+            self.enc_store._commit({**self.enc_store.encounters, name: data})
+        except OSError as exc:
+            QMessageBox.warning(self, "Could not restore", str(exc))
+            return
+        self._deleted = None
+        self.undo_delete_btn.hide()
+        self.enc_search.clear()
+        self.update_enc_list()
+        self._remember(name)
+        self.enc_list.setCurrentItem(self.enc_list.findItems(name, Qt.MatchExactly)[0])
+
+    def _build_roster(self, data, *, preparing=False):
+        """Resolve the exact draft once for both play and estimation."""
+        if not preparing and (not (data["party"] or data["npcs"]) or not data["enemies"]):
+            raise ValueError("Add at least one ally and one enemy before combat.")
+        missing = [name for name in data["party"] + data["npcs"]
+                   if not self.char_store.get(name)]
+        if missing:
+            raise ValueError("Unknown characters: " + ", ".join(missing))
+        path = str(_SAVED_OBJS) + "\\"
+        party = createPartyList(data["party"], path=path)
+        npcs = createPartyList(data["npcs"], path=path)
+        enemies = createMonsterList(data["enemies"], path=path)
+        for key, actors in (("party", party), ("npcs", npcs), ("enemies", enemies)):
+            if len(actors) != len(data[key]):
+                raise ValueError(f"Some {key} could not be loaded. Check the roster.")
+        return party, npcs, enemies
 
     def load_encounter(self):
-        current = self.enc_list.currentItem()
-        if not current:
-            QMessageBox.warning(self, "Warning", "Select an encounter to load")
-            return
-        name = current.text()
-        enc_data = self.enc_store.get_encounter(name)
-        path = str(_SAVED_OBJS) + "\\"
-        party = createPartyList(enc_data["party"], path=path)
-        npcs = createPartyList(enc_data["npcs"], path=path)
-        enemies = createMonsterList(enc_data["enemies"], path=path)
-        encounter = interactiveEncounter(party, npcs, enemies, enc_data["numHexes"], _resolve_map_image(enc_data["mapImage"]))
-        controller = SimController(encounter)
-        if hasattr(self.main_window, 'show_status'):
-            self.main_window.show_status(f"Encounter '{name}' loaded — starting combat.", 5000)
-        self.start_callback(controller)
+        data = self.get_current_data()
+        try:
+            party, npcs, enemies = self._build_roster(data, preparing=True)
+            path = _resolve_map_image(data["mapImage"])
+            if not self._valid_map:
+                raise ValueError("Map unavailable. Select another image or reset to the default map.")
+            encounter = interactiveEncounter(party, npcs, enemies, data["numHexes"], path)
+            self.start_callback(SimController(encounter))
+        except Exception as exc:
+            QMessageBox.warning(self, "Cannot open encounter", str(exc))
 
     def load_saved_combat(self):
         """Open a .dmsave file and resume the encounter from saved state."""
@@ -741,106 +933,115 @@ class EncounterBuilderTab(QWidget):
             QMessageBox.critical(self, "Load Failed", f"Could not load save file:\n{e}")
             return
 
-        # Pass a COPY to SimController so testingTheory()/preCombat() doesn't corrupt
-        # the saved encounter we're about to restore from.
-        import copy
-        enc_dummy = copy.deepcopy(save_data['encounter'])
-        controller = SimController(enc_dummy)
-        self.start_callback(controller, save_data=save_data)
-
-    def buildEncounter(self):
-        # Keep for compatibility, but not used
-        pass
+        try:
+            import copy
+            # MapWidget performs pre-combat placement while it is being created.
+            # Keep that work separate from the restored session.
+            if save_data.get("save_version", 1) > 2:
+                raise ValueError("This save requires a newer version of DMSim.")
+            enc = save_data["encounter"]
+            # A legacy save may contain the absolute path of another installation.
+            image = Path(enc.mapImage or _DEFAULT_MAP)
+            if not image.is_file():
+                image = _DEFAULT_MAP.parent / image.name
+            if not image.is_file() or QPixmap(str(image)).isNull():
+                replacement, _ = QFileDialog.getOpenFileName(
+                    self, "Locate the saved battle map", str(_DEFAULT_MAP.parent),
+                    "Images (*.png *.jpg *.jpeg *.webp *.bmp *.gif)")
+                if not replacement:
+                    return
+                image = Path(replacement)
+                if QPixmap(str(image)).isNull():
+                    raise ValueError("Unable to read the selected battle map.")
+            enc.mapImage = str(image)
+            controller = SimController(copy.deepcopy(enc))
+            self.start_callback(controller, save_data=save_data)
+        except Exception as exc:
+            QMessageBox.critical(self, "Cannot resume combat", str(exc))
 
     def update_difficulty(self):
         """Update the encounter difficulty display based on party and enemies using D&D 5e rules."""
-        party_size = self.party_list.count()
-        self.party_size_label.setText(str(party_size))
+        data = self.get_current_data()
+        allies = data["party"] + data["npcs"]
+        self.party_size_label.setText(str(len(allies)))
 
         # Average party level
         levels = []
-        for i in range(party_size):
-            char_data = self.char_store.get(self.party_list.item(i).text())
+        for name in allies:
+            char_data = self.char_store.get(name)
             if char_data:
                 try:
                     levels.append(int(char_data.get("level", 1)))
                 except (ValueError, TypeError):
                     pass
         avg_level = (sum(levels) // len(levels)) if levels else 1
-        self.party_level_label.setText(str(avg_level))
+        self.party_level_label.setText(str(avg_level) if levels else "—")
 
         # Collect enemy CRs
         enemy_crs = []
         total_cr = 0.0
-        for i in range(self.enemy_list.count()):
-            monster_data = self.mon_store.get(self.enemy_list.item(i).text())
+        for name in data["enemies"]:
+            monster_data = self.mon_store.get(name)
             if monster_data:
                 cr = parse_cr(monster_data.get("cr", "0"))
                 enemy_crs.append(cr)
                 total_cr += cr
-        self.total_cr_label.setText(f"{total_cr:.1f}")
+        self.total_cr_label.setText(f"{total_cr:g}")
 
-        difficulty = calculate_difficulty(party_size, avg_level, enemy_crs)
-        self.difficulty_label.setText(difficulty)
+        difficulty = calculate_difficulty(len(allies), avg_level, enemy_crs)
+        errors = [n for n in set(data["enemies"]) if self.mon_store.validation_error(n)]
+        errors += [n for n in allies if not self.char_store.get(n)]
+        self.simulate_btn.setEnabled(bool(allies and enemy_crs and not errors))
+        self.difficulty_label.setText("Check roster" if errors else difficulty)
+        self.difficulty_label.setToolTip(", ".join(sorted(errors)))
+        self.allies.setTabText(1, f"NPCs ({self.npc_list.count()})")
+        self._update_status()
 
     def simulate_encounter(self):
-        """Run encounter simulation and show results in a popup."""
-        # Get current encounter data
-        data = self.get_current_data()
-        
-        # Validate we have party and enemies
-        if not data["party"]:
-            QMessageBox.warning(self, "Warning", "Add at least one party member to simulate")
-            return
-        
-        if not data["enemies"]:
-            QMessageBox.warning(self, "Warning", "Add at least one enemy to simulate")
-            return
-        
-        # Create progress dialog
-        progress = QProgressDialog("Running encounter simulations...", "Cancel", 0, 100, self)
-        progress.setWindowModality(Qt.WindowModal)
-        progress.setMinimumDuration(0)
-        progress.setValue(0)
-        QApplication.processEvents()
-        
         try:
-            # Load party, npcs, and enemies
-            path = str(_SAVED_OBJS) + "\\"
-            party = createPartyList(data["party"], path=path)
-            npcs = createPartyList(data["npcs"], path=path)
-            enemies = createMonsterList(data["enemies"], path=path)
-            
-            progress.setValue(10)
-            QApplication.processEvents()
-            
-            # Run simulation — tick progress bar after each completed sim
-            num_sims = 10
+            roster = self._build_roster(self.get_current_data())
+        except Exception as exc:
+            QMessageBox.warning(self, "Check roster", str(exc))
+            return
+        self._simulate(self, roster)
 
-            def _on_sim_done(completed, total):
-                if progress.wasCanceled():
-                    return
-                value = 10 + int(completed / total * 85)
-                progress.setValue(value)
-                QApplication.processEvents()
+    def simulate_prepared(self, window):
+        try:
+            grid = window._capture_session()["encounter"].map
+        except Exception as exc:
+            QMessageBox.warning(window, "Could not copy map", str(exc))
+            return
+        self._simulate(window, (grid.party, [], grid.enemy), grid)
 
-            encounter_sim = Encounter(party, npcs, enemies, num_sims,
-                                      progress_callback=_on_sim_done)
-            
-            progress.setValue(90)
-            QApplication.processEvents()
-            
-            # Show results in dialog
-            self.show_simulation_results(encounter_sim)
-            
-            progress.setValue(100)
-            
-        except Exception as e:
-            QMessageBox.critical(self, "Error", f"Simulation failed: {str(e)}")
-            traceback.print_exc()
-        finally:
-            progress.close()
-    
+    def _simulate(self, parent, roster, grid=None):
+        mode = "Prepared map" if grid is not None else "Quick estimate · Neutral 20-hex grid"
+        dialog = QDialog(parent)
+        dialog.setWindowTitle("Simulate encounter")
+        layout = QVBoxLayout(dialog)
+        trials = self.trials_spin.value()
+        layout.addWidget(QLabel(f"{mode} · {trials} trials"))
+        bar = QtWidgets.QProgressBar()
+        bar.setRange(0, trials)
+        bar.setValue(0)
+        layout.addWidget(bar)
+        cancel = QPushButton("Cancel")
+        cancel.clicked.connect(dialog.reject)
+        layout.addWidget(cancel)
+        job = SimulationJob(roster, grid, trials)
+        job.progress.connect(bar.setValue)
+        job.finished.connect(dialog.accept)
+        job.start()
+        accepted = dialog.exec_() == QDialog.Accepted
+        if not accepted:
+            job.requestInterruption()
+        job.wait()
+        dialog.deleteLater()
+        if accepted:
+            if job.error:
+                QMessageBox.warning(parent, "Simulation failed", job.error)
+            elif job.result:
+                self.show_simulation_results(job.result, parent)
+
     def _rate_simulation_difficulty(self, stats: list) -> tuple[str, str, str]:
         """
         Rate the encounter difficulty from simulation results.
@@ -887,6 +1088,9 @@ class EncounterBuilderTab(QWidget):
                     if total > 0 and used.get(lvl, 0) / total >= 0.5:
                         slot_pressure_runs += 1
                         break
+                else:
+                    continue
+                break
         slot_pressure = slot_pressure_runs / n
 
         # ----------------------------------------------------------------
@@ -894,7 +1098,7 @@ class EncounterBuilderTab(QWidget):
         # ----------------------------------------------------------------
         if win_rate == 0.0:
             return ("TPK", "#8B0000",
-                    "Total Party Kill. The party has no realistic chance of survival.")
+                    "The party lost every completed trial.")
 
         if win_rate < 0.5 or death_rate > 0:
             return ("Deadly", "#CC2200",
@@ -902,7 +1106,7 @@ class EncounterBuilderTab(QWidget):
 
         # Party wins at least half the time — now check deaths / consistency
         # Hard if: win rate below ~90%, OR deaths occur in a significant number of runs
-        if hp_remaining <= 0.50 or slot_pressure >= 0.60:
+        if hp_remaining <= 50 or slot_pressure >= 0.60:
             return ("Hard", "#E06000",
                     "Hard. The party can win but expect it be close and have heavy resource expenditure.")
 
@@ -924,18 +1128,24 @@ class EncounterBuilderTab(QWidget):
         return ("Medium", "#B8A000",
                 "Medium. The party always wins but spends significant health and spell slots to do so.")
 
-    def show_simulation_results(self, encounter_sim):
+    def show_simulation_results(self, encounter_sim, parent=None):
         """Display simulation results in a dialog window."""
-        dialog = QDialog(self)
+        dialog = QDialog(parent or self)
         dialog.setWindowTitle("Encounter Simulation Results")
         dialog.resize(700, 640)
 
         layout = QVBoxLayout(dialog)
 
         # ── Difficulty Banner ────────────────────────────────────────────
-        rating_label, rating_color, rating_desc = self._rate_simulation_difficulty(
-            encounter_sim.combatStats
-        )
+        resolved = [stat for stat in encounter_sim.combatStats if stat["winner"] != "Inconclusive"]
+        incomplete = len(encounter_sim.combatStats) - len(resolved)
+        mode = "Prepared map" if encounter_sim.prepared else "Quick estimate · Neutral 20-hex grid"
+        layout.addWidget(QLabel(f"{mode} · {len(resolved)} completed · {incomplete} inconclusive"))
+        if not resolved:
+            QMessageBox.information(parent or self, "Inconclusive",
+                                    f"All trials reached the {encounter_sim.max_rounds} round limit.")
+            return
+        rating_label, rating_color, rating_desc = self._rate_simulation_difficulty(resolved)
         banner = QLabel(f"Simulation Difficulty:  {rating_label}")
         banner.setAlignment(Qt.AlignCenter)
         banner.setStyleSheet(
@@ -949,6 +1159,20 @@ class EncounterBuilderTab(QWidget):
         desc_lbl.setStyleSheet("font-style: italic; padding: 4px 0 8px 0;")
         layout.addWidget(desc_lbl)
 
+        advice = {
+            "TPK": "Try fewer enemies or a weaker lead monster, then rerun the trials.",
+            "Deadly": "To reduce losses, remove one enemy or split the fight into waves.",
+            "Hard": "For a gentler fight, reduce the largest group or provide cover.",
+            "Medium": "Keep this roster for moderate pressure. Check individual death rates below.",
+            "Easy": "For more pressure, add one enemy and compare the next trial batch.",
+            "Trivial": "For a challenge, try a stronger enemy or a larger group.",
+        }
+        hint = QLabel(advice.get(rating_label, "") + (
+            " Check paths and starting positions for inconclusive trials." if incomplete else
+            " Run more trials before relying on a small sample." if len(resolved) < 10 else ""))
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+
         # ── Detailed Results ─────────────────────────────────────────────
         results_text = QTextEdit()
         results_text.setReadOnly(True)
@@ -956,9 +1180,9 @@ class EncounterBuilderTab(QWidget):
         
         # Build results text
         text = ""
-        n_sims = len(encounter_sim.combatStats)
-        party_wins = sum(1 for stat in encounter_sim.combatStats if stat['winner'] == 'Party')
-        enemy_wins = sum(1 for stat in encounter_sim.combatStats if stat['winner'] == 'Enemy')
+        n_sims = len(resolved)
+        party_wins = sum(1 for stat in resolved if stat['winner'] == 'Party')
+        enemy_wins = sum(1 for stat in resolved if stat['winner'] == 'Enemy')
 
         text += "=" * 60 + "\n"
         text += "ENCOUNTER SIMULATION RESULTS\n"
@@ -973,30 +1197,30 @@ class EncounterBuilderTab(QWidget):
         text += f"  Enemy Wins: {enemy_wins}/{n_sims} ({enemy_wins/n_sims*100:.1f}%)\n\n"
 
         # Combat length
-        avg_turns = sum(stat['turns'] for stat in encounter_sim.combatStats) / n_sims
-        min_turns = min(stat['turns'] for stat in encounter_sim.combatStats)
-        max_turns = max(stat['turns'] for stat in encounter_sim.combatStats)
+        avg_turns = sum(stat['turns'] for stat in resolved) / n_sims
+        min_turns = min(stat['turns'] for stat in resolved)
+        max_turns = max(stat['turns'] for stat in resolved)
         text += "Combat Duration:\n"
         text += f"  Average Rounds: {avg_turns:.1f}\n"
         text += f"  Min Rounds: {min_turns}\n"
         text += f"  Max Rounds: {max_turns}\n\n"
 
         # Death statistics
-        combats_with_deaths = sum(1 for stat in encounter_sim.combatStats if stat['any_deaths'])
+        combats_with_deaths = sum(1 for stat in resolved if stat['any_deaths'])
         text += "Party Deaths:\n"
         text += f"  Combats with deaths: {combats_with_deaths}/{n_sims} ({combats_with_deaths/n_sims*100:.1f}%)\n\n"
         
         # Per-character statistics
-        if encounter_sim.combatStats and encounter_sim.combatStats[0]['party_stats']:
+        if resolved and resolved[0]['party_stats']:
             text += "Per-Character Statistics:\n"
             text += "-" * 60 + "\n"
             
             # Get unique character names
-            char_names = list(set(s['name'] for combat in encounter_sim.combatStats for s in combat['party_stats']))
+            char_names = list(set(s['name'] for combat in resolved for s in combat['party_stats']))
             
             for char_name in sorted(char_names):
                 char_stats = []
-                for combat in encounter_sim.combatStats:
+                for combat in resolved:
                     char_stat = next((s for s in combat['party_stats'] if s['name'] == char_name), None)
                     if char_stat:
                         char_stats.append(char_stat)
@@ -1048,42 +1272,6 @@ class EncounterBuilderTab(QWidget):
             set_font(widget, base)
 
 from PyQt5 import QtCore, QtGui, QtWidgets
-
-
-class TabBar(QtWidgets.QTabBar):
-    def tabSizeHint(self, index):
-        s = QtWidgets.QTabBar.tabSizeHint(self, index)
-        s.transpose()
-        return s
-
-    def paintEvent(self, event):
-        painter = QtWidgets.QStylePainter(self)
-        opt = QtWidgets.QStyleOptionTab()
-
-        for i in range(self.count()):
-            self.initStyleOption(opt, i)
-            painter.drawControl(QtWidgets.QStyle.CE_TabBarTabShape, opt)
-            painter.save()
-
-            s = opt.rect.size()
-            s.transpose()
-            r = QtCore.QRect(QtCore.QPoint(), s)
-            r.moveCenter(opt.rect.center())
-            opt.rect = r
-
-            c = self.tabRect(i).center()
-            painter.translate(c)
-            painter.rotate(90)
-            painter.translate(-c)
-            painter.drawControl(QtWidgets.QStyle.CE_TabBarTabLabel, opt);
-            painter.restore()
-
-
-class TabWidget(QtWidgets.QTabWidget):
-    def __init__(self, *args, **kwargs):
-        QtWidgets.QTabWidget.__init__(self, *args, **kwargs)
-        self.setTabBar(TabBar(self))
-        self.setTabPosition(QtWidgets.QTabWidget.West)
 
 
 class AppThemes:
@@ -1296,18 +1484,18 @@ class AppThemes:
     DARK = """
     /* ── Base ── */
     QWidget {
-        background-color: #1e1e2e;
-        color: #d0d4e0;
+        background-color: #111a22;
+        color: #e0e8ed;
         font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
     }
     QMainWindow, QDialog {
-        background-color: #1e1e2e;
+        background-color: #111a22;
     }
 
     /* ── GroupBox ── */
     QGroupBox {
-        background-color: #252535;
-        border: 1px solid #44485a;
+        background-color: #1a2732;
+        border: 1px solid #43515e;
         border-radius: 6px;
         margin-top: 10px;
         padding-top: 6px;
@@ -1318,24 +1506,24 @@ class AppThemes:
         subcontrol-position: top left;
         left: 10px;
         padding: 2px 6px;
-        color: #7ab4ff;
-        background-color: #1e1e2e;
+        color: #99cced;
+        background-color: #111a22;
         border-radius: 3px;
     }
 
     /* ── Labels ── */
     QLabel {
         background-color: transparent;
-        color: #d0d4e0;
+        color: #e0e8ed;
     }
 
     /* ── Inputs ── */
     QLineEdit, QTextEdit, QPlainTextEdit {
-        background-color: #16162a;
-        border: 1px solid #44485a;
+        background-color: #10171e;
+        border: 1px solid #43515e;
         border-radius: 4px;
         padding: 4px 6px;
-        color: #d0d4e0;
+        color: #e0e8ed;
         selection-background-color: #2a4a7a;
     }
     QLineEdit:focus, QTextEdit:focus, QPlainTextEdit:focus {
@@ -1345,11 +1533,11 @@ class AppThemes:
     QLineEdit:read-only { background-color: #1a1a28; color: #888; }
 
     QComboBox {
-        background-color: #16162a;
-        border: 1px solid #44485a;
+        background-color: #10171e;
+        border: 1px solid #43515e;
         border-radius: 4px;
         padding: 4px 6px;
-        color: #d0d4e0;
+        color: #e0e8ed;
         min-height: 24px;
     }
     QComboBox:focus { border: 1px solid #5588cc; }
@@ -1358,26 +1546,26 @@ class AppThemes:
         border-left: 4px solid transparent; border-right: 4px solid transparent;
         border-top: 5px solid #888; margin-right: 4px; }
     QComboBox QAbstractItemView {
-        background-color: #1e1e2e; border: 1px solid #44485a;
-        selection-background-color: #2a4a7a; color: #d0d4e0;
+        background-color: #111a22; border: 1px solid #43515e;
+        selection-background-color: #2a4a7a; color: #e0e8ed;
     }
 
     QSpinBox, QDoubleSpinBox {
-        background-color: #16162a;
-        border: 1px solid #44485a;
+        background-color: #10171e;
+        border: 1px solid #43515e;
         border-radius: 4px;
         padding: 3px 6px;
-        color: #d0d4e0;
+        color: #e0e8ed;
     }
     QSpinBox:focus, QDoubleSpinBox:focus { border: 1px solid #5588cc; }
 
     /* ── Buttons ── */
     QPushButton {
-        background-color: #2a2a3e;
-        border: 1px solid #44485a;
+        background-color: #23313d;
+        border: 1px solid #43515e;
         border-radius: 4px;
         padding: 5px 12px;
-        color: #d0d4e0;
+        color: #e0e8ed;
         font-weight: 500;
         min-height: 26px;
     }
@@ -1395,8 +1583,8 @@ class AppThemes:
     QPushButton[class="primary"]:disabled { background-color: #1a2a40; color: #556; }
 
     QToolButton {
-        background-color: #2a2a3e; border: 1px solid #44485a;
-        border-radius: 4px; padding: 5px 8px; color: #d0d4e0;
+        background-color: #23313d; border: 1px solid #43515e;
+        border-radius: 4px; padding: 5px 8px; color: #e0e8ed;
     }
     QToolButton:hover { background-color: #343450; border-color: #6670a0; }
     QToolButton:pressed { background-color: #1e1e30; }
@@ -1404,14 +1592,14 @@ class AppThemes:
 
     /* ── Progress ── */
     QProgressBar {
-        border: 1px solid #44485a; border-radius: 4px;
-        background: #16162a; text-align: center; color: #aaa;
+        border: 1px solid #43515e; border-radius: 4px;
+        background: #10171e; text-align: center; color: #aaa;
     }
     QProgressBar::chunk { background: #4a9eff; border-radius: 3px; }
 
     /* ── Lists & Tables ── */
     QListWidget, QTreeWidget, QTableWidget {
-        background-color: #16162a; border: 1px solid #44485a;
+        background-color: #10171e; border: 1px solid #43515e;
         border-radius: 4px; outline: none;
     }
     QListWidget::item { padding: 3px 6px; border-radius: 3px; }
@@ -1419,54 +1607,54 @@ class AppThemes:
     QListWidget::item:selected { background-color: #2a4a7a; color: #e0f0ff; }
 
     /* ── Scroll bars ── */
-    QScrollBar:vertical { background: #16162a; width: 10px; border-radius: 5px; margin: 0; }
-    QScrollBar::handle:vertical { background: #44485a; min-height: 20px; border-radius: 5px; }
+    QScrollBar:vertical { background: #10171e; width: 10px; border-radius: 5px; margin: 0; }
+    QScrollBar::handle:vertical { background: #43515e; min-height: 20px; border-radius: 5px; }
     QScrollBar::handle:vertical:hover { background: #6670a0; }
     QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0px; }
-    QScrollBar:horizontal { background: #16162a; height: 10px; border-radius: 5px; margin: 0; }
-    QScrollBar::handle:horizontal { background: #44485a; min-width: 20px; border-radius: 5px; }
+    QScrollBar:horizontal { background: #10171e; height: 10px; border-radius: 5px; margin: 0; }
+    QScrollBar::handle:horizontal { background: #43515e; min-width: 20px; border-radius: 5px; }
     QScrollBar::handle:horizontal:hover { background: #6670a0; }
     QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal { width: 0px; }
 
     /* ── Splitter ── */
-    QSplitter::handle { background: #2e2e44; }
+    QSplitter::handle { background: #344550; }
     QSplitter::handle:hover { background: #4a9eff; }
     QSplitter::handle:horizontal { width: 4px; }
     QSplitter::handle:vertical { height: 4px; }
 
     /* ── Menu bar ── */
-    QMenuBar { background-color: #16162a; color: #d0d4e0; border-bottom: 1px solid #2e2e44; padding: 2px; }
+    QMenuBar { background-color: #10171e; color: #e0e8ed; border-bottom: 1px solid #344550; padding: 2px; }
     QMenuBar::item { padding: 4px 10px; border-radius: 4px; }
     QMenuBar::item:selected { background-color: #252545; }
     QMenuBar::item:pressed { background-color: #2a2a50; }
 
-    QMenu { background-color: #1e1e30; color: #d0d4e0; border: 1px solid #44485a; border-radius: 6px; padding: 4px; }
+    QMenu { background-color: #1e1e30; color: #e0e8ed; border: 1px solid #43515e; border-radius: 6px; padding: 4px; }
     QMenu::item { padding: 5px 24px 5px 16px; border-radius: 3px; }
     QMenu::item:selected { background-color: #2a3a6a; color: #e0f0ff; }
-    QMenu::separator { height: 1px; background: #2e2e44; margin: 4px 8px; }
+    QMenu::separator { height: 1px; background: #344550; margin: 4px 8px; }
 
     /* ── Tab bar ── */
-    QTabWidget::pane { border: 1px solid #2e2e44; border-radius: 4px; }
+    QTabWidget::pane { border: 1px solid #344550; border-radius: 4px; }
     QTabBar::tab {
-        background-color: #252535; color: #888; padding: 7px 12px;
-        border: 1px solid #2e2e44; margin: 1px; border-radius: 4px 4px 0 0;
+        background-color: #1a2732; color: #b6c5cf; padding: 7px 12px;
+        border: 1px solid #344550; margin: 1px; border-radius: 4px 4px 0 0;
         min-width: 70px;
     }
-    QTabBar::tab:selected { background-color: #2a2a4a; color: #d0d4e0; border-bottom: 2px solid #4a9eff; font-weight: bold; }
+    QTabBar::tab:selected { background-color: #253849; color: #e0e8ed; border-bottom: 2px solid #4a9eff; font-weight: bold; }
     QTabBar::tab:hover:!selected { background-color: #2e2e48; color: #bbb; }
 
     /* ── Header ── */
     QHeaderView::section {
-        background-color: #252535; color: #aaa; padding: 5px 8px;
-        border: none; border-right: 1px solid #2e2e44; border-bottom: 1px solid #2e2e44;
+        background-color: #1a2732; color: #aaa; padding: 5px 8px;
+        border: none; border-right: 1px solid #344550; border-bottom: 1px solid #344550;
         font-weight: bold;
     }
-    QHeaderView::section:hover { background-color: #2a2a4a; color: #d0d4e0; }
+    QHeaderView::section:hover { background-color: #253849; color: #e0e8ed; }
 
     /* ── Dock widgets ── */
     QDockWidget { font-weight: bold; }
     QDockWidget::title {
-        background-color: #16162a; padding: 6px 8px;
+        background-color: #10171e; padding: 6px 8px;
         border-bottom: 2px solid #4a9eff; color: #a0c0ff; font-weight: bold;
     }
     QDockWidget::close-button, QDockWidget::float-button { background: transparent; border: none; padding: 2px; }
@@ -1474,29 +1662,29 @@ class AppThemes:
 
     /* ── Tooltip ── */
     QToolTip {
-        background-color: #1e1e30; color: #d0d4e0;
+        background-color: #1e1e30; color: #e0e8ed;
         border: 1px solid #4a9eff; padding: 4px 8px;
         border-radius: 4px; font-size: 10px;
     }
 
     /* ── Status bar ── */
-    QStatusBar { background-color: #16162a; color: #888; border-top: 1px solid #2e2e44; padding: 2px 8px; font-size: 10px; }
+    QStatusBar { background-color: #10171e; color: #888; border-top: 1px solid #344550; padding: 2px 8px; font-size: 10px; }
     QStatusBar::item { border: none; }
 
     /* ── Checkboxes & Radio ── */
-    QCheckBox { color: #d0d4e0; spacing: 6px; }
-    QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #44485a; border-radius: 3px; background: #16162a; }
+    QCheckBox { color: #e0e8ed; spacing: 6px; }
+    QCheckBox::indicator { width: 14px; height: 14px; border: 1px solid #43515e; border-radius: 3px; background: #10171e; }
     QCheckBox::indicator:checked { background-color: #4a9eff; border-color: #4a9eff; }
     QCheckBox::indicator:hover { border-color: #6670a0; }
-    QRadioButton { color: #d0d4e0; spacing: 6px; }
-    QRadioButton::indicator { width: 14px; height: 14px; border-radius: 7px; border: 2px solid #44485a; background: #16162a; }
+    QRadioButton { color: #e0e8ed; spacing: 6px; }
+    QRadioButton::indicator { width: 14px; height: 14px; border-radius: 7px; border: 2px solid #43515e; background: #10171e; }
     QRadioButton::indicator:checked { background-color: #4a9eff; border-color: #4a9eff; }
 
     /* ── Scroll area ── */
     QScrollArea { border: none; }
 
     /* ── Frame separators ── */
-    QFrame[frameShape="4"], QFrame[frameShape="5"] { color: #2e2e44; }
+    QFrame[frameShape="4"], QFrame[frameShape="5"] { color: #344550; }
     """
 
 
@@ -1540,8 +1728,8 @@ class MainWindow(QMainWindow):
         debug_menu.addAction(self.debug_action)
 
 
-        self.setWindowTitle("GM Sim")
-        self.resize(1400, 900)
+        self.setWindowTitle("DMSim · Encounter workspace")
+        self.resize(QApplication.primaryScreen().availableGeometry().size().boundedTo(QtCore.QSize(1400, 900)))
 
         # ---- Central widget ----
         central = QWidget()
@@ -1549,30 +1737,10 @@ class MainWindow(QMainWindow):
         layout = QHBoxLayout(central)
 
         # ---- Tabs ----
-        self.tabs = TabWidget()
-        #self.tabs.setTabPosition(QTabWidget.West)
-        #self.tabs.tabBar().setShape(QTabBar.RoundedWest)
-
-
-        #self.tabs.setMovable(False)
-        #self.tabs.setUsesScrollButtons(True)
-        self._tab_base_style = """
-            QTabBar::tab {{
-                padding: 8px 14px;
-                min-width: 130px;
-                text-align: left;
-            }}
-            QTabBar::tab:selected {{
-                background: {sel_bg};
-                color: {sel_fg};
-                border-right: 3px solid {accent};
-                font-weight: bold;
-            }}
-        """
-        self.tabs.setStyleSheet(self._tab_base_style.format(
-            sel_bg="#2a2a4a", sel_fg="#d0d4e0", accent="#4a9eff"
-        ))
-
+        self.tabs = QTabWidget()
+        self.tabs.setDocumentMode(True)
+        self.tabs.tabBar().setDrawBase(False)
+        self.tabs.tabBar().setObjectName("navigation")
         layout.addWidget(self.tabs)
 
         # ---- Tabs ----
@@ -1589,9 +1757,9 @@ class MainWindow(QMainWindow):
         self.spell_editor = SpellEditorTab()
 
         self.tabs.addTab(self.character_editor, "Characters")
-        self.tabs.addTab(self.encounter_builder, "Encounter Builder")
+        self.tabs.addTab(self.encounter_builder, "Encounters")
         self.tabs.addTab(self.monster_editor, "Monsters")
-        self.tabs.addTab(self.spell_editor, "Spell Editor")
+        self.tabs.addTab(self.spell_editor, "Spells")
 
         # Keep reference so it doesn’t get GC’d
         self.map_window = None
@@ -1602,15 +1770,14 @@ class MainWindow(QMainWindow):
         self.textScaleChanged.connect(self.monster_editor.applyFonts)
         self.textScaleChanged.connect(self.spell_editor.applyFonts)
         self.spell_editor.spellsChanged.connect(self.character_editor.refresh_spells)
+        self.spell_editor.spellsChanged.connect(self.monster_editor.refresh_spells)
+        self.character_editor.characterSaved.connect(self.encounter_builder.character_saved)
 
         # Install event filter so the main window can capture Ctrl+Wheel
         app = QApplication.instance()
         if app is not None:
             app.installEventFilter(self)
 
-        self.setTheme("dark")  # default (overridden by _restore_state if settings exist)
-
-        self.setTextScale(self.text_scale)
 
         # ---- Status bar ----
         self._status_bar = self.statusBar()
@@ -1632,52 +1799,40 @@ class MainWindow(QMainWindow):
         self.text_scale = scale
         base_size = TextScale.size(scale)
 
-        def apply(widget):
+        # findChildren already visits every descendant, including nested layouts.
+        for widget in [self, *self.findChildren(QWidget)]:
             font = widget.font()
             font.setPointSize(base_size)
             widget.setFont(font)
-
-            for child in widget.findChildren(QWidget):
-                apply(child)
-
-        apply(self)
-
-        # notify child widgets that care about more targeted font application
-        try:
-            self.textScaleChanged.emit()
-        except Exception:
-            pass
+        self.textScaleChanged.emit()
 
     def setTheme(self, theme_name):
-        app = QApplication.instance()
-
-        if theme_name == "dark":
-            app.setStyleSheet(AppThemes.DARK)
-            self.dark_action.setChecked(True)
-            self.tabs.setStyleSheet(self._tab_base_style.format(
-                sel_bg="#2a2a4a", sel_fg="#d0d4e0", accent="#4a9eff"
-            ))
-        else:
-            app.setStyleSheet(AppThemes.LIGHT)
-            self.light_action.setChecked(True)
-            self.tabs.setStyleSheet(self._tab_base_style.format(
-                sel_bg="#ccd8f0", sel_fg="#1a1a2e", accent="#1a6bb0"
-            ))
-
-        self.current_theme = theme_name
+        dark = theme_name == "dark"
+        self.current_theme = "dark" if dark else "light"
+        self.dark_action.setChecked(dark)
+        self.light_action.setChecked(not dark)
+        accent = "#efc38c" if dark else "#84501b"
+        QApplication.instance().setStyleSheet((AppThemes.DARK if dark else AppThemes.LIGHT) + """
+            QTabBar#navigation::tab { padding: 10px 22px; }
+            QTabBar#navigation::tab:selected { border-bottom: 3px solid ACCENT; }
+            QLabel#difficulty { color: ACCENT; font-weight: bold; padding: 4px; }
+            QLineEdit#draftTitle { font-size: 18px; font-weight: bold; padding: 7px; }
+            QPushButton:focus { border: 1px solid ACCENT; }
+            QPushButton#openMap { background: #efc38c; border: 1px solid #c69c67;
+                                  color: #211b15; font-weight: bold; padding: 6px 20px; }
+            QPushButton#openMap:hover { background: #ffdaab; }
+            QPushButton#openMap:pressed { background: #daa465; }
+        """.replace("ACCENT", accent))
 
     def eventFilter(self, obj, event):
         if event.type() == QEvent.Wheel:
             if QApplication.keyboardModifiers() & Qt.ControlModifier:
                 delta = event.angleDelta().y()
 
-                if delta > 0:
-                    self.TextScale.increase()
+                if delta and isinstance(obj, QWidget) and obj.window() is self:
+                    self._adjust_text_scale(1 if delta > 0 else -1)
                 else:
-                    self.TextScale.decrease()
-
-                # Re-apply the current scale (uses TextScale.BASE internally)
-                self.setTextScale(self.text_scale)
+                    return False
                 return True  # stop normal scrolling
 
         return False
@@ -1694,18 +1849,25 @@ class MainWindow(QMainWindow):
         geom = s.value("geometry")
         if geom:
             self.restoreGeometry(geom)
+        self.encounter_builder.set_recent(s.value("recentEncounters", [], type=list))
         theme = s.value("theme", "dark")
         self.setTheme(theme)
-        tab = s.value("lastTab", 0, type=int)
+        scale = s.value("textScale", TextScale.MD, type=int)
+        self.setTextScale(scale if scale in TextScale.SCALE_MAP else TextScale.MD)
+        tab = s.value("lastTab", 1, type=int)
         if 0 <= tab < self.tabs.count():
             self.tabs.setCurrentIndex(tab)
 
     def closeEvent(self, event):
+        if not self.encounter_builder.can_discard():
+            event.ignore()
+            return
         s = self._settings
         s.setValue("geometry", self.saveGeometry())
         s.setValue("theme", self.current_theme)
         s.setValue("textScale", self.text_scale)
         s.setValue("lastTab", self.tabs.currentIndex())
+        s.setValue("recentEncounters", self.encounter_builder._recent)
         super().closeEvent(event)
 
     def show_status(self, message: str, timeout: int = 4000):
@@ -1717,14 +1879,42 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Error", "Invalid encounter setup")
             return
 
-        # Close old map window if it exists
-        if self.map_window:
-            self.map_window.close()
-
-        self.map_window = MapWidget(controller)
-        if save_data is not None:
-            self.map_window.restore_from_save(save_data)
-        self.map_window.show()
+        old = self.map_window
+        if old and old.isVisible():
+            answer = QMessageBox.question(
+                self, "Replace open encounter?",
+                "Unsaved changes to the open map will be lost. Continue?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer != QMessageBox.Yes:
+                return
+        candidate = None
+        try:
+            candidate = MapWidget(controller)
+            if save_data is not None:
+                saved_grid = save_data["encounter"].map
+                if saved_grid._coord_list != candidate.myEncounter.map._coord_list:
+                    raise ValueError("Map dimensions do not match the saved grid. Select the original map.")
+                candidate.restore_from_save(save_data)
+        except Exception:
+            if candidate is not None:
+                candidate.close()
+                candidate.deleteLater()
+            if old:
+                old.controller._refresh_roll_provider()
+            else:
+                from engine.dice import clear_roll_provider
+                clear_roll_provider()
+            raise
+        if old and not old.close():
+            old.controller._refresh_roll_provider()
+            candidate.deleteLater()
+            return
+        if old:
+            old.deleteLater()
+        self.map_window = candidate
+        candidate.simulate_layout_action.triggered.connect(
+            lambda: self.encounter_builder.simulate_prepared(candidate))
+        candidate.show()
 
 
 if __name__ == "__main__":

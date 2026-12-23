@@ -194,5 +194,17 @@
         ],
         "numHexes": 20,
         "mapImage": "App\\Maps\\maze Engine.webp"
+    },
+    "Orgrimmar": {
+        "name": "Orgrimmar",
+        "party": [
+            "Adrel"
+        ],
+        "npcs": [],
+        "enemies": [
+            "Commoner"
+        ],
+        "numHexes": 100,
+        "mapImage": "App\\Maps\\WorldMap-Orgrimmar.jpg"
     }
 }

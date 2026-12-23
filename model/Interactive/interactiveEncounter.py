@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from collections import Counter
 import random as r
 import numpy as np
 import time
@@ -29,6 +29,7 @@ class interactiveEncounter:
         self.enemy2List = [enemy for enemy in enemyList]
         self.party2List = [party for party in partyList] + [npc for npc in npcList]
         self.totalList = self.enemy2List+self.party2List
+        self._assign_actor_ids()
         for actor in self.totalList:
             actor.health = actor.maxHealth
             actor.defineSpellSlots()
@@ -55,6 +56,38 @@ class interactiveEncounter:
                 }
 
     
+    def _assign_actor_ids(self):
+        """Number combatants once, independently of initiative and later deaths."""
+        names = [getattr(a, 'catalog_name', a.name) for a in self.totalList]
+        counts = Counter(names)
+        used = set(names)
+        sequence = Counter()
+        interactive = getattr(self, 'interactive_actors', None)
+        selected = set()
+        for number, (actor, name) in enumerate(zip(self.totalList, names)):
+            was_selected = interactive is not None and actor.name in interactive
+            actor.actor_id = number
+            actor.catalog_name = name
+            actor.name = name
+            # Existing log, manual dice and action APIs use actor names as keys.
+            # Reserve literal names too, e.g. a homebrew monster called "Goblin 1".
+            if counts[name] > 1:
+                while actor.name in used:
+                    sequence[name] += 1
+                    actor.name = f'{name} {sequence[name]}'
+                used.add(actor.name)
+            if was_selected:
+                selected.add(actor.name)
+        if interactive is not None:
+            self.interactive_actors = selected
+
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        if any(not hasattr(a, 'actor_id') for a in self.totalList):
+            self._assign_actor_ids()
+            if getattr(self, 'sortedInitList', None):
+                self.curTurn = min(self.curTurn, len(self.sortedInitList) - 1)
+
     def __getstate__(self):
         state = self.__dict__.copy()
         state.pop("qtStuff", None)
@@ -67,6 +100,8 @@ class interactiveEncounter:
         initList = {x:(r.randint(1,20) + x.initMod) for x in self.totalList}
         self.sortedInitList = dict(sorted(initList.items(), key = lambda x:x[1], reverse=True))
         self.curTurn = 0
+        self._turn_removed = False
+        self._wrap_pending = False
         self.graphicsViewer = graphicsViewer
         # interactive_actors is injected by SimController.set_interactive_actors().
         # Default: all party members are interactive, all enemies are automated.
@@ -74,25 +109,21 @@ class interactiveEncounter:
             self.interactive_actors = {a.name for a in self.party2List}
 
     def nextTurn(self):
-        # Clamp curTurn in case removeDeadActors() just shrank the list
-        if len(self.sortedInitList) == 0:
-            return
-        if self.curTurn >= len(self.sortedInitList):
-            self.curTurn = len(self.sortedInitList) - 1
-
-        # Remove red outline from current actor
-        curActor = list(self.sortedInitList)[self.curTurn]
-        curIndex = self.graphicsViewer.character_objs.index(curActor)
-        item = self.graphicsViewer.character_items[curIndex]
-        pixMap = item.pixmap()
-        removeOutline = self.graphicsViewer.remove_red_outline(pixMap)
-        item.setPixmap(removeOutline)
-
         self.removeDeadActors()
-        self.curTurn += 1
+        if not self.sortedInitList:
+            return
+        # If the active actor died, cleanup already selected the next survivor.
+        if not getattr(self, '_turn_removed', False):
+            curActor = list(self.sortedInitList)[self.curTurn]
+            curIndex = self.graphicsViewer.character_objs.index(curActor)
+            item = self.graphicsViewer.character_items[curIndex]
+            item.setPixmap(self.graphicsViewer.remove_red_outline(item.pixmap()))
+            self.curTurn += 1
 
-        if self.curTurn >= len(self.sortedInitList):
+        self._turn_removed = False
+        if self.curTurn >= len(self.sortedInitList) or getattr(self, '_wrap_pending', False):
             # New round starts — tick persistent spell durations.
+            self._wrap_pending = False
             self.curTurn = 0
             expired = tick_persistent_spells(self.map)
             for ps in expired:
@@ -211,6 +242,14 @@ class interactiveEncounter:
         totalList = map.party + map.enemy
         deadActors = [actor for actor in totalList if not actor.alive]
         if len(deadActors) >= 1:
+            order = list(self.sortedInitList)
+            if order:
+                # Count survivors before the active slot. This is the active
+                # actor's new index, or its successor's index if it died.
+                self.curTurn = min(self.curTurn, len(order) - 1)
+                if not order[self.curTurn].alive:
+                    self._turn_removed = True
+                self.curTurn = sum(1 for a in order[:self.curTurn] if a.alive)
             for deadActor in deadActors:
                 dprint(deadActor.name, 'is dead')
                 self.map.combatLog(deadActor.name + ' has died!')
@@ -232,6 +271,8 @@ class interactiveEncounter:
                     self.graphicsViewer._original_pixmaps.pop(dead_item, None)
                     del self.graphicsViewer.character_items[charIndex]
                     del self.graphicsViewer.character_objs[charIndex]
+            if self.curTurn >= len(self.sortedInitList):
+                self.curTurn = 0
+                self._wrap_pending = bool(self.sortedInitList)
 
         return deadActors
-    

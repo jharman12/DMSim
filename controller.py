@@ -6,7 +6,8 @@ the simulation. The engine/model layer must never import Qt.
 """
 from PyQt5.QtCore import QObject, pyqtSignal
 from engine.combat import doAction
-from engine.targeting import calcMoveHexes
+from engine.targeting import calcMoveHexes, _bfs_cost_from
+from engine.size_utils import get_actor_anchor_index
 import engine.dice as _dice
 
 
@@ -168,12 +169,14 @@ class SimController(QObject):
             ``(distance_moved_in_hexes, new_reachable_hex_indexes)``
         """
         map_obj = self._encounter.map
-        orig_index = next(
-            i for i, c in enumerate(map_obj.arrayCenters)
-            if map_obj.arrayCenters[c] == actor
-        )
-        map_obj.moveActor(actor, coord)
-        dist = map_obj.distanceCalc(dest_hex_index, orig_index)
+        orig_index = get_actor_anchor_index(actor, map_obj)
+        if orig_index is None or map_obj._coord_idx.get(coord) != dest_hex_index:
+            return 0, calcMoveHexes(actor, map_obj)
+        dist = _bfs_cost_from(orig_index, map_obj).get(dest_hex_index)
+        if dist is None or dist * 5 > actor.speed:
+            return 0, calcMoveHexes(actor, map_obj)
+        if map_obj.moveActor(actor, coord) is False:
+            return 0, calcMoveHexes(actor, map_obj)
         actor.speed -= dist * 5
         new_move_hexes = calcMoveHexes(actor, map_obj)
         self.actor_moved.emit(actor, dest_hex_index, actor.speed)
@@ -191,7 +194,7 @@ class SimController(QObject):
 
         # Snapshot health before so we can emit hp_changed for any damage dealt
         all_actors = list(self._encounter.totalList)
-        health_before = {a.name: (int(a.health), int(a.maxHealth)) for a in all_actors}
+        health_before = {a: (int(a.health), int(a.maxHealth)) for a in all_actors}
 
         self._install_roll_provider(actor)
         try:
@@ -202,7 +205,7 @@ class SimController(QObject):
 
         # Emit hp_changed for every actor whose health changed
         for a in all_actors:
-            old_hp, old_max = health_before[a.name]
+            old_hp, old_max = health_before[a]
             new_hp = int(a.health)
             new_max = int(a.maxHealth)
             if new_hp != old_hp or new_max != old_max:
@@ -232,7 +235,7 @@ class SimController(QObject):
         """
         map_obj = self._encounter.map
         all_actors = list(self._encounter.totalList)
-        health_before = {a.name: (int(a.health), int(a.maxHealth)) for a in all_actors}
+        health_before = {a: (int(a.health), int(a.maxHealth)) for a in all_actors}
 
         self._encounter.removeDeadActors()
 
@@ -267,7 +270,7 @@ class SimController(QObject):
 
         # Emit hp_changed for any actor whose health changed during end_turn / calcTurn
         for a in all_actors:
-            old_hp, old_max = health_before[a.name]
+            old_hp, old_max = health_before[a]
             new_hp = int(a.health)
             new_max = int(a.maxHealth)
             if new_hp != old_hp or new_max != old_max:

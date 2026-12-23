@@ -1,6 +1,6 @@
 import random as r
 import math
-import inspect
+from engine import utils
 import sys
 import pathlib
 
@@ -39,42 +39,58 @@ class Map:
         #self.moveToNearest(Ephraim, Arabella)
         
  
-    def moveActor(self, mover, coord):
-        from engine.size_utils import get_size_cat, compute_footprint, get_actor_anchor, can_place_footprint
+    def __setstate__(self, state):
+        self.__dict__.update(state)
+        # Older .dmsave files predate reverse coordinate indices and wall metadata.
+        self.__dict__.setdefault("wall_data", {})
+        self.__dict__.setdefault("walls", set())
+        self.__dict__.setdefault("persistent_spells", [])
+        if "_coord_idx" not in state or "_coord_list" not in state:
+            self._rebuild_coord_cache()
+
+    def __getstate__(self):
+        # Terrain distances are derived, so never duplicate them in undo or saves.
+        state = self.__dict__.copy()
+        state.pop('_terrain_distances', None)
+        return state
+
+    def moveActor(self, mover, coord, *, budget_hexes=None):
+        """Validate the entire move before changing the board. Return success."""
+        from engine.size_utils import get_size_cat, compute_footprint, get_actor_anchor
 
         size_cat = get_size_cat(mover)
 
-        # --- Pre-validate: for large actors, refuse move if footprint would overwrite another actor ---
-        if size_cat not in ('Tiny', 'Small', 'Medium'):
-            if not can_place_footprint(coord, size_cat, self, mover):
-                dprint(f'WARNING: {mover.name} blocked from moving to {coord} — footprint occupied')
-                return
+        moverCoord = get_actor_anchor(mover, self)
+        if moverCoord is None or coord not in self._coord_idx:
+            return False
+        moverIndex = self._coord_idx[moverCoord]
+        coordIndex = self._coord_idx[coord]
+        if budget_hexes is None:
+            budget_hexes = int(mover.speed / 5)
+        distance = self.distanceCalc(moverIndex, coordIndex)
+        if distance > budget_hexes:
+            return False
+        new_footprint = compute_footprint(coord, size_cat, self)
+        walls = getattr(self, 'walls', ())
+        for c in new_footprint:
+            occupant = self.arrayCenters.get(c)
+            if c in walls or (occupant != '' and occupant is not mover):
+                return False
 
-        # --- Clear all current footprint hexes ---
-        old_anchor = get_actor_anchor(mover, self)
-        old_footprint = [c for c, v in self.arrayCenters.items() if v is mover]
-        for c in old_footprint:
-            self.arrayCenters[c] = ''
-
-        moverCoord = old_anchor if old_anchor is not None else (old_footprint[0] if old_footprint else coord)
-        moverIndex = list(self.arrayCenters).index(moverCoord)
-        coordIndex = list(self.arrayCenters).index(coord)
+        if size_cat in ('Tiny', 'Small', 'Medium'):
+            self.arrayCenters[moverCoord] = ''
+        else:
+            for c, occupant in self.arrayCenters.items():
+                if occupant is mover:
+                    self.arrayCenters[c] = ''
         neighbors = self.neighbors(moverCoord)
         dprint(neighbors)
 
-        distance = self.distanceCalc(moverIndex, coordIndex)
         dprint('\t\t', mover.name, 'is going from', moverCoord, 'to', coord, 'which is a distance of', distance)
-        curframe = inspect.currentframe()
-        calframe = inspect.getouterframes(curframe, 2)
-        if distance > mover.speed/5 and calframe[1][3] != 'dashActor':
-            raise SystemExit('Crashed in map moveActor')
 
         # --- Place actor in new footprint hexes ---
-        size_cat = get_size_cat(mover)
-        new_footprint = compute_footprint(coord, size_cat, self)
         for c in new_footprint:
-            if c in self.arrayCenters:
-                self.arrayCenters[c] = mover
+            self.arrayCenters[c] = mover
         mover._anchor_coord = coord
 
         self.printCurrMap()
@@ -82,7 +98,7 @@ class Map:
             reacted: set = set()
             if mover in self.party:
                 for neig in neighbors:
-                    actor = self.arrayCenters[list(self.arrayCenters)[neig]]
+                    actor = self.arrayCenters[self._coord_list[neig]]
                     if actor in self.enemy and actor.reaction and id(actor) not in reacted:
                         reactDis = self.distanceCalc(neig, coordIndex)
                         if reactDis >= 2:
@@ -91,7 +107,7 @@ class Map:
                             takeReaction(actor, self, mover)
             if mover in self.enemy:
                 for neig in neighbors:
-                    actor = self.arrayCenters[list(self.arrayCenters)[neig]]
+                    actor = self.arrayCenters[self._coord_list[neig]]
                     if actor in self.party and actor.reaction and id(actor) not in reacted:
                         reactDis = self.distanceCalc(neig, coordIndex)
                         if reactDis >= 2:
@@ -102,14 +118,16 @@ class Map:
                 newIndex = self.convertToViewerCoords(coord)
                 fp_indices = [self.convertToViewerCoords(c) for c in new_footprint if c in self.arrayCenters]
                 self.graphicsViewer.moveActor(mover, newIndex, fp_indices)
+        return True
     
     def dashActor(self, mover, targetCoord):
         """Move mover up to double-speed toward targetCoord, following the
         wall-aware BFS path rather than a straight line."""
-        from engine.targeting import _bfs_path_dest
+        from engine.targeting import _bfs_path_dest, _bfs_cost_from, calcMoveHexes
+        from engine.size_utils import get_actor_anchor
         dprint(mover.name, ' is taking the dash action to ', targetCoord)
 
-        moverCoord = next((c for c in self.arrayCenters if self.arrayCenters[c] is mover), None)
+        moverCoord = get_actor_anchor(mover, self)
         if moverCoord is None:
             return
         start_idx  = self._coord_idx[moverCoord]
@@ -125,8 +143,17 @@ class Map:
         best_coord = self._coord_list[dest_idx]
         if self.arrayCenters.get(best_coord) not in ('', mover):
             best_coord = self.nearestFreeHex(start_idx, dest_idx, actor=mover)
+            # A crowded landing can force the nearest free neighbor past the
+            # dash budget or behind a wall. Pick a reachable alternative.
+            available = calcMoveHexes(mover, self, type='dash')
+            if self._coord_idx[best_coord] not in available or best_coord == moverCoord:
+                costs = _bfs_cost_from(target_idx, self)
+                best = min(available, key=lambda i: costs.get(i, math.inf), default=start_idx)
+                if best == start_idx:
+                    return
+                best_coord = self._coord_list[best]
 
-        self.moveActor(mover, best_coord)
+        self.moveActor(mover, best_coord, budget_hexes=speed_hexes)
         
 
     def moveToNearest(self, mover, target):
@@ -227,6 +254,7 @@ class Map:
         Called once after defineArrayGrid; keys are stable after that."""
         self._coord_list: list = list(self.arrayCenters.keys())
         self._coord_idx: dict = {c: i for i, c in enumerate(self._coord_list)}
+        self.__dict__.pop('_terrain_distances', None)
 
     def _neighbors_of(self, coord: tuple) -> list:
         """Return index list of the (up to 6) hex-adjacent coords using O(1) math.
@@ -279,7 +307,8 @@ class Map:
     def populateMap(self, party, enemy):
         from engine.size_utils import get_size_cat, compute_footprint, can_place_footprint
 
-        totalArea = len(self._coord_list) * 25
+        if not self._coord_list or len(party) + len(enemy) > len(self._coord_list):
+            raise ValueError("Not enough hexes for this roster. Increase grid density or reduce the roster.")
         totalParty = sum([x.size if isinstance(x.size, (int, float)) else 25 for x in party])
         totalEnemy = sum([x.size if isinstance(x.size, (int, float)) else 25 for x in enemy])
         partyEnemyRatio = totalParty / totalEnemy if totalEnemy else 1
@@ -301,36 +330,29 @@ class Map:
             else:
                 enemySide.append(key)
 
-        totalList = [party, enemy]
-        for side in totalList:
+        # Try the preferred side first. A crowded deployment may spill into
+        # the opposite side, but must never drop an actor or shrink its footprint.
+        from itertools import chain
+        for side, preferred, alternate in ((party, partySide, enemySide), (enemy, enemySide, partySide)):
             for member in side:
                 size_cat = get_size_cat(member)
-                sample_side = partySide if member in party else enemySide
-                saved = False
-                for _ in range(500):
-                    coord = r.sample(sample_side, 1)[0]
-                    if can_place_footprint(coord, size_cat, self):
-                        footprint = compute_footprint(coord, size_cat, self)
-                        for c in footprint:
-                            self.arrayCenters[c] = member
-                        member._anchor_coord = coord
-                        if self.graphicsViewer is not None:
-                            gViewerCoord = self.convertToViewerCoords(coord)
-                            fp_indices = [self.convertToViewerCoords(c) for c in footprint]
-                            self.graphicsViewer.moveActor(member, gViewerCoord, fp_indices)
-                        saved = True
-                        break
-                if not saved:
-                    # Fallback: place in first available empty hex (single hex)
-                    for coord in sample_side:
-                        if self.arrayCenters[coord] == '':
-                            self.arrayCenters[coord] = member
-                            member._anchor_coord = coord
-                            if self.graphicsViewer is not None:
-                                gViewerCoord = self.convertToViewerCoords(coord)
-                                self.graphicsViewer.moveActor(member, gViewerCoord, [gViewerCoord])
-                            break
-    
+                samples = (r.choice(preferred) for _ in range(500)) if preferred else ()
+                for coord in chain(samples, preferred, alternate):
+                    if not can_place_footprint(coord, size_cat, self):
+                        continue
+                    footprint = compute_footprint(coord, size_cat, self)
+                    if not walls.isdisjoint(footprint):
+                        continue
+                    for c in footprint:
+                        self.arrayCenters[c] = member
+                    member._anchor_coord = coord
+                    if self.graphicsViewer is not None:
+                        indices = [self.convertToViewerCoords(c) for c in footprint]
+                        self.graphicsViewer.moveActor(member, indices[0], indices)
+                    break
+                else:
+                    raise ValueError(f"No space for {member.name}. Increase grid density or reduce the roster.")
+
     def neighbors(self, testCoord):
         """Return index list of adjacent hexes. O(6) using precomputed coord map."""
         return self._neighbors_of(testCoord)
@@ -375,6 +397,8 @@ class Map:
 
 
     def printCurrMap(self):
+        if not utils.DEBUG:
+            return
         string = ''
         coordList = self._coord_list
         maxX = max(x[0] for x in self._coord_list)

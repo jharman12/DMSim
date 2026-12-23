@@ -2,6 +2,7 @@
 Pure dice-rolling and math utilities.
 No dependencies on map, actors, or any other engine module.
 """
+from threading import local
 import random as r
 import math
 import numpy as np
@@ -15,19 +16,17 @@ from engine.utils import safe_log
 # - actor_name: the name of the actor whose dice these are (None = unknown/attacker)
 # - Returning None falls back to random.
 # ---------------------------------------------------------------------------
-_roll_provider = None
+_manual = local()
 
 
 def set_roll_provider(fn):
     """Install a callable that overrides dice randomness (e.g. for manual rolls)."""
-    global _roll_provider
-    _roll_provider = fn
+    _manual.provider = fn
 
 
 def clear_roll_provider():
     """Remove the roll provider and restore fully random rolls."""
-    global _roll_provider
-    _roll_provider = None
+    _manual.provider = None
 
 
 def _format_roll_log(n, diceType, rolls):
@@ -45,8 +44,8 @@ def _format_roll_log(n, diceType, rolls):
 
 def rollDice(n, diceType, map_obj=None, context="", actor_name=None):
     """Roll n dice of diceType sides. Returns list of results."""
-    if _roll_provider is not None:
-        rolls = _roll_provider(n, diceType, context or f"{n}d{diceType}", actor_name)
+    if (provider := getattr(_manual, "provider", None)) is not None:
+        rolls = provider(n, diceType, context or f"{n}d{diceType}", actor_name)
         if rolls is not None:
             if map_obj is not None:
                 safe_log(_format_roll_log(n, diceType, rolls), map_obj)
@@ -63,8 +62,8 @@ def rollSave(actor, abilityType, dc, map_obj=None):
     Passes actor.name to the provider so it can decide per-save whether to
     show a manual-roll dialog for that specific actor.
     """
-    if _roll_provider is not None:
-        result = _roll_provider(
+    if (provider := getattr(_manual, "provider", None)) is not None:
+        result = provider(
             1, 20,
             f"{actor.name} {abilityType} save (DC {dc})",
             actor.name,
@@ -83,8 +82,8 @@ def rollSave(actor, abilityType, dc, map_obj=None):
 def rollDeathSave(actor, map_obj=None):
     """Roll a death saving throw and update actor state."""
     safe_log(f"\t{actor.name} is rolling death saves!", map_obj)
-    if _roll_provider is not None:
-        result = _roll_provider(1, 20, f"{actor.name} death saving throw", actor.name)
+    if (provider := getattr(_manual, "provider", None)) is not None:
+        result = provider(1, 20, f"{actor.name} death saving throw", actor.name)
         roll = result[0] if result else r.randint(1, 20)
     else:
         roll = rollDice(1, 20, map_obj)[0]

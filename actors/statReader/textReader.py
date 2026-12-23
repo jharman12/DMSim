@@ -10,8 +10,7 @@ from engine.utils import numberAfterString, numberBeforeString, text2int
 from engine.dice import down_round, weibull
 from engine.combat import rollDice
 from model.weapon import WeaponNew
-import json
-from model.monster import Monster
+from model.monster import Monster, load_spellbook
 
 class buildMonsterFromString:
     def __init__(self, text):
@@ -19,8 +18,7 @@ class buildMonsterFromString:
         need the following:
             name, ac, health, modDict, turnFactors, weaponList, size, speed, spells, spellMod, multiAttack, legRes, legAction
         '''
-        with open(dmSimPath + "\\spells\\spellList.json", "r") as file:
-            spellList = json.load(file)
+        spellList = load_spellbook()
 
         self.spellDC = 8
         # predefine things on start up

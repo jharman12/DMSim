@@ -5,3 +5,10 @@ __pycache__/
 
 # Virtual environment
 .venv/
+
+# Local campaign backups
+*.bak
+
+# Local linked checkouts and private migration backups
+/.worktrees/
+/DMSim-linux-backup*/

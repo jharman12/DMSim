@@ -1,3 +1,4 @@
+from copy import deepcopy
 import re
 import math
 import sys
@@ -8,10 +9,13 @@ _root = pathlib.Path(__file__).parent.parent
 if getattr(sys, 'frozen', False):
     import app_paths as _ap
     _root = _ap.APP_ROOT
+    _data_root = _ap.DATA_ROOT
+else:
+    _data_root = _root
 sys.path.insert(1, str(_root))
 
 from engine.dice import down_round, weibull, cone
-from engine.combat import takeDmg, rollDice
+from engine.combat import takeDmg, rollDice, _parse_range_ft, monster_weapon_average, monster_weapon_damage
 from engine.utils import dprint
 from model.weapon import WeaponNew
 from model.actor import Actor
@@ -19,7 +23,7 @@ from model.actor import Actor
 class Monster(Actor):
     is_player = False
 
-    def __init__(self, name, ac, health, speed, modDict, weaponList, size, spells, spellMod, multiAttack, legRes = 0, legAction = [0, ''], Image = None):
+    def __init__(self, name, ac, health, speed, modDict, weaponList, size, spells, spellMod, multiAttack, legRes = 0, legAction = [0, ''], Image = None, *, spellbook=None):
         self.name = name
         self.Image = Image
         dprint(Image)
@@ -32,8 +36,8 @@ class Monster(Actor):
         self.size = size
         self.spells = {}
         self.initSpells ={}
-        with open(str(_root / "spells" / "spellList.json"), "r") as file:
-            spellList = json.load(file)
+        if spells and spellbook is None:
+            spellbook = load_spellbook()
         for spell in spells.keys():
             # Handle both formats: {"spell": count} and {"spell": [count, dict]}
             if isinstance(spells[spell], list):
@@ -42,8 +46,8 @@ class Monster(Actor):
                 self.initSpells[spell] = spells[spell]
             else:
                 # Simple count format, need to add spell details
-                self.spells[spell] = [spells[spell], spellList[spell]]
-                self.initSpells[spell] = [spells[spell], spellList[spell]]
+                self.spells[spell] = [spells[spell], deepcopy(spellbook[spell])]
+                self.initSpells[spell] = deepcopy(self.spells[spell])
         
         self.multiAttack = multiAttack 
         self.cc = [] # if cc'ed will be length 3 and in format ['spellLvl', 'modToRoll', dcToBeat]
@@ -122,7 +126,7 @@ class Monster(Actor):
                 area = 0
             else:
                 area = int(re.findall(r'\d+', area)[0])
-            spellRange = int(re.findall(r'\d+', self.spells[spell][1]['range'])[0]) + area
+            spellRange = _parse_range_ft(self.spells[spell][1]['range']) + area
             turnInfo[spell] = [avgDmg, spellRange, self.spells[spell][0]]
             ##dprint(spell, self.spells[spell][0],  spellRange)
             if avgDmg >= maxDmg:
@@ -139,11 +143,7 @@ class Monster(Actor):
                 attackTimes = self.multiAttack[weap.name]
             else:
                 attackTimes = 1
-            dice = weap.diceType
-            diceCount = weap.diceCount
-            for di in dice:
-                    diceCount = weap.diceCount[weap.diceType.index(di)]
-                    avgDmg +=  attackTimes * (0.5 + weap.dmgMod + diceCount * di / 2 )
+            avgDmg = attackTimes * monster_weapon_average(weap)
             match weap.attackType:
                 case 'Ranged':
                     if avgDmg >= rangedMaxDmg:
@@ -224,12 +224,7 @@ class Monster(Actor):
            
             
             
-            dice = weap.diceType
-            diceCount = weap.diceCount
-            for di in dice:
-                    diceCount = weap.diceCount[weap.diceType.index(di)]
-                    ##dprint(diceCount)
-                    avgDmg +=  attackTimes * (0.5 + weap.dmgMod + diceCount * di / 2 )
+            avgDmg = attackTimes * monster_weapon_average(weap)
             if maxDmg < avgDmg:
                 maxDmg = avgDmg
                 attackWith = weap
@@ -240,8 +235,7 @@ class Monster(Actor):
         ##dprint(target.name, target.ac)
         hits = sum([1 for x in rollToHit if x >= int(target.ac)])
         ##dprint(hits)
-        #dmg = sum(rollDice(hits*int(weap.diceCount), int(weap.diceType))) 
-        dmg = sum([rollDice(hits*int(attackWith.diceCount[i]), int(attackWith.diceType[i])) for i in range(len(attackWith.diceType))][0]) + hits*int(attackWith.dmgMod)
+        dmg = sum(monster_weapon_damage(attackWith, map) for _ in range(hits))
         ##dprint(dmg)
         ##dprint(target.health)
         #target.health -= dmg
@@ -295,54 +289,94 @@ class MonsterDump:
             json.dump(monsters, file, indent = 4)
         
 
+def load_spellbook():
+    with (_data_root / "spells" / "spellList.json").open(encoding="utf-8") as file:
+        return json.load(file)
+
+
+def catalog_records(data):
+    """Accept both the editor's legacy export formats and flat catalogs."""
+    if isinstance(data, dict) and "monsters" in data:
+        data = data["monsters"]
+    if isinstance(data, list):
+        return {record.get("name", f"monster_{i}"): record for i, record in enumerate(data)}
+    if not isinstance(data, dict):
+        raise ValueError("Expected a monster catalog")
+    return data
+
+
+def _weapon(record):
+    fields = {key: record[key] for key in WeaponNew.__dataclass_fields__}
+    # Some legacy editors stored a single die as a number.
+    for key in ("diceCount", "diceType"):
+        if isinstance(fields[key], int):
+            fields[key] = [fields[key]]
+    if not fields["diceType"] or len(fields["diceCount"]) != len(fields["diceType"]):
+        raise ValueError("Check weapon damage dice")
+    return WeaponNew(**fields)
+
+
+def monster_from_record(name, record, spellbook=None):
+    """Construct an independent actor without altering the source or guessing stats."""
+    if not isinstance(record, dict):
+        raise ValueError("Expected a monster record")
+    data = deepcopy(record)
+    missing = [k for k in ("ac", "speed", "modDict", "size") if k not in data]
+    if "hp" not in data and "health" not in data:
+        missing.append("hp")
+    if "weaponList" not in data and not data.get("spells"):
+        missing.append("weapons")
+    if missing:
+        raise ValueError("Missing " + ", ".join(missing))
+    hp = data.get("hp", data.get("health"))
+    if not isinstance(hp, int) or hp <= 0:
+        raise ValueError("Enter positive hit points")
+    weapons = [_weapon(w) for w in data.get("weaponList", [])]
+    count, actions = data.get("legActions", [0, []])
+    if isinstance(actions, str):
+        actions = [actions] if actions else []
+    # The editor stores weapon names, older imports embed weapon records.
+    by_name = {w.name: w for w in weapons}
+    legendary = [deepcopy(by_name[w]) if isinstance(w, str) else _weapon(w) for w in actions]
+    return Monster(
+        name=name, ac=data["ac"], health=hp, speed=data["speed"],
+        modDict=data["modDict"], weaponList=weapons, size=data["size"],
+        spells=data.get("spells", {}), multiAttack=data.get("multiAttack", {}),
+        spellMod=data.get("spellAttackMod", 0), legRes=data.get("legRes", 0),
+        legAction=[count, legendary], Image=data.get("image", data.get("Image")),
+        spellbook=spellbook,
+    )
+
+
+RECORD_ERRORS = (ValueError, TypeError, KeyError, IndexError, AttributeError, ArithmeticError)
+
+
+def catalog_errors(records):
+    """Exercise the same construction path used when starting combat."""
+    errors = {}
+    spellbook = load_spellbook()
+    for name, record in records.items():
+        try:
+            monster_from_record(name, record, spellbook)
+        except RECORD_ERRORS as exc:
+            errors[name] = str(exc)
+    return errors
+
+
 def createMonsterList(nameList, path):
-
-    try:
-        with open(path + "monsters.json", "r", encoding='utf-8') as file:
-            monsters = json.load(file)
-    except FileNotFoundError:
-        dprint('path failed to load monsters')
-        return []
-    
-    monsterList = [Monster(name = name,
-                           ac= monsters[name]['ac'],
-                           health=monsters[name].get('hp', monsters[name].get('health', 0)),
-                           speed=monsters[name]['speed'],
-                           modDict=monsters[name]['modDict'],
-                           weaponList= [  
-                               WeaponNew(name = x['name'],
-                                         attackType=x["attackType"],
-                                         range=x['range'],
-                                         attackMod=x['attackMod'],
-                                         diceType=x['diceType'],
-                                         diceCount=x['diceCount'],
-                                         dmgMod=x['dmgMod']
-                                         )
-                               for x in monsters[name]['weaponList']],
-                            size = monsters[name]['size'],
-                            spells = monsters[name]['spells'],
-                            multiAttack=monsters[name]['multiAttack'],
-                            spellMod=monsters[name]['spellAttackMod'],
-                            legRes=monsters[name]['legRes'],
-                            legAction=[
-                                monsters[name]['legActions'][0],
-                                [
-                                    WeaponNew(
-                                        name = x['name'],
-                                         attackType=x["attackType"],
-                                         range=x['range'],
-                                         attackMod=x['attackMod'],
-                                         diceType=x['diceType'],
-                                         diceCount=x['diceCount'],
-                                         dmgMod=x['dmgMod']
-                                    )
-                                    for x in monsters[name]['legActions'][1]
-                                ]       
-                                       ],
-                            Image=monsters[name].get('image', None)
-
-
-
-    ) 
-    for name in nameList if name in list(monsters.keys())]
-    return monsterList
+    with (pathlib.Path(path) / "monsters.json").open(encoding="utf-8") as file:
+        monsters = catalog_records(json.load(file))
+    actors = []
+    errors = {}
+    spellbook = load_spellbook()
+    for name in nameList:
+        if name not in monsters:
+            errors[name] = "Unknown monster"
+            continue
+        try:
+            actors.append(monster_from_record(name, monsters[name], spellbook))
+        except RECORD_ERRORS as exc:
+            errors[name] = str(exc)
+    if errors:
+        raise ValueError("\n".join(f"{name}: {reason}" for name, reason in errors.items()))
+    return actors

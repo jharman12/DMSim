@@ -237,7 +237,8 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
         if dest_idx is not None and _dest_valid(dest_idx):
             return _coords[dest_idx]
         # BFS dest is None or occupied — use wall-aware BFS cost to rank candidates
-        bfs_cost = _bfs_cost_from(target_index, map_obj)
+        bfs_cost = (_target_bfs_cost if target_index == closestIndex
+                    else _bfs_cost_from(target_index, map_obj))
         if moveMatrix:
             return _coords[min(moveMatrix, key=lambda idx: bfs_cost.get(idx, 99999))]
         return myCoord
@@ -275,9 +276,7 @@ def takeTurn(actor, map_obj, interactive=False, gViewer=None):
                 attackTimes = actor.multiAttack[weap.name]
             else:
                 attackTimes = 1
-            for di in weap.diceType:
-                diceCount = weap.diceCount[weap.diceType.index(di)]
-                avgDmg += attackTimes * (0.5 + weap.dmgMod + diceCount * di / 2)
+            avgDmg = attackTimes * monster_weapon_average(weap)
         else:
             attackTimes = 1 + actor.twoAttacks
             if isinstance(weap.diceType, list):
@@ -797,6 +796,22 @@ def castSpellTurn(actor, turnChoice, map_obj):
             person.cc = [spell['lvl'], save, actor.spellDC]
 
 
+def monster_weapon_average(weapon):
+    return weapon.dmgMod + sum(
+        count * (sides + 1) / 2
+        for count, sides in zip(weapon.diceCount, weapon.diceType)
+    )
+
+
+def monster_weapon_damage(weapon, map_obj, critical=False):
+    """Roll each damage component, applying the flat modifier once per hit."""
+    return int(weapon.dmgMod) + sum(
+        sum(rollDice(int(count), int(sides), map_obj))
+        for _ in range(2 if critical else 1)
+        for count, sides in zip(weapon.diceCount, weapon.diceType)
+    )
+
+
 def weaponAttack(actor, targets, weap, map_obj):
     """Execute weapon attacks against a list of targets.
 
@@ -843,9 +858,7 @@ def weaponAttack(actor, targets, weap, map_obj):
         safe_log('\t\t' + str(roll) + ' hits against ' + str(target.ac), map_obj)
 
         if not actor.is_player:
-            dmg = sum(rollDice(int(weap.diceCount[0]), int(weap.diceType[0]), map_obj)) + int(weap.dmgMod)
-            if is_crit:
-                dmg += sum(rollDice(int(weap.diceCount[0]), int(weap.diceType[0]), map_obj))
+            dmg = monster_weapon_damage(weap, map_obj, is_crit)
         else:
             dmg = rollDice(int(weap.diceCount), int(re.findall(r'\d+', weap.diceType)[0]), map_obj)[0] + int(weap.dmgMod)
             if is_crit:
@@ -911,9 +924,7 @@ def takeReaction(actor, map_obj, target):
         if int(minDist) > int(weap.range) / 5:
             continue
         if not actor.is_player:
-            for di in weap.diceType:
-                diceCount = weap.diceCount[weap.diceType.index(di)]
-                avgDmg += attackTimes * (0.5 + weap.dmgMod + diceCount * di / 2)
+            avgDmg = attackTimes * monster_weapon_average(weap)
             prof = 0
         else:
             if isinstance(weap.diceType, list):
@@ -941,9 +952,7 @@ def takeReaction(actor, map_obj, target):
     safe_log('\t' + actor.name + ' is taking a reaction against ' + target.name, map_obj)
     for hit in hits:
         if not actor.is_player:
-            dmg = sum(rollDice(int(attackWith.diceCount[0]), int(attackWith.diceType[0]), map_obj)) + int(attackWith.dmgMod)
-            if hit == 2:
-                dmg = sum(rollDice(int(attackWith.diceCount[0]), int(attackWith.diceType[0]), map_obj))
+            dmg += monster_weapon_damage(attackWith, map_obj, hit == 2)
         else:
             dmg += rollDice(int(attackWith.diceCount), int(re.findall(r'\d+', attackWith.diceType)[0]), map_obj)[0] + int(attackWith.dmgMod)
             if hit == 2:

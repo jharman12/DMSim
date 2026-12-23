@@ -17,7 +17,7 @@ import sys as _sys
 _SPELL_PATH = pathlib.Path(__file__).parent.parent / "spells" / "spellList.json"
 if getattr(_sys, 'frozen', False):
     import app_paths as _ap
-    _SPELL_PATH = _ap.APP_ROOT / "spells" / "spellList.json"
+    _SPELL_PATH = _ap.DATA_ROOT / "spells" / "spellList.json"
 
 # ── Enum-style constants mirroring existing spell data ────────────────────────
 
@@ -85,8 +85,8 @@ def _load_spells() -> dict:
 
 
 def _save_spells(spells: dict):
-    with open(_SPELL_PATH, "w", encoding="utf-8") as f:
-        json.dump(spells, f, indent=4)
+    from app_paths import atomic_write
+    atomic_write(_SPELL_PATH, json.dumps(spells, indent=4).encode())
 
 
 # ── Dice entry row ────────────────────────────────────────────────────────────
@@ -706,27 +706,26 @@ class SpellEditorTab(QWidget):
             if resp != QMessageBox.Yes:
                 return
 
-        # ── Overwrite check when renaming ─────────────────────────────────
+        # Publish changes only after the replacement has succeeded.
+        updated = self._spells.copy()
         if self._editing and self._editing != name:
-            if name in self._spells:
-                resp = QMessageBox.question(
-                    self, "Overwrite?",
-                    f"A spell named '{name}' already exists. Overwrite it?",
-                    QMessageBox.Yes | QMessageBox.No,
-                )
-                if resp != QMessageBox.Yes:
-                    return
-            del self._spells[self._editing]
-        elif not self._editing and name in self._spells:
-            resp = QMessageBox.question(
-                self, "Overwrite?",
-                f"A spell named '{name}' already exists. Overwrite it?",
-                QMessageBox.Yes | QMessageBox.No,
-            )
-            if resp != QMessageBox.Yes:
-                return
+            prompt = (f"Rename {self._editing} to {name}? Characters and monsters may "
+                      "still refer to the original name.")
+            if name in updated:
+                prompt += f" This will also replace the existing {name} spell."
+            del updated[self._editing]
+        elif name in updated:
+            prompt = f"Save changes over {name} in the spell catalog?"
+        else:
+            prompt = None
+        if prompt and QMessageBox.question(
+                self, "Update spell?", prompt, QMessageBox.Yes | QMessageBox.No,
+                QMessageBox.No) != QMessageBox.Yes:
+            return
 
+        previous = self._spells.get(self._editing, updated.get(name, {}))
         spell_data = {
+            **previous,
             "lvl": lvl,
             "time": self._time_combo.currentText(),
             "duration": self._duration_combo.currentText(),
@@ -738,17 +737,27 @@ class SpellEditorTab(QWidget):
             "concentration": "Y" if self._conc_check.isChecked() else "",
             "classes": classes_str,
             "dice": dice,
-            "uniqueDice": "n",
+            "uniqueDice": previous.get("uniqueDice", "n"),
             "combat": combat,
         }
 
-        self._spells[name] = spell_data
-        _save_spells(self._spells)
+        updated[name] = spell_data
+        if not self._commit(updated):
+            return
 
         self._editing = name
         self._refresh_list(keep_selection=name)
         QMessageBox.information(self, "Saved", f"Spell '{name}' saved successfully.")
         self.spellsChanged.emit()
+
+    def _commit(self, updated):
+        try:
+            _save_spells(updated)
+        except OSError as exc:
+            QMessageBox.warning(self, "Cannot save spell catalog", str(exc))
+            return False
+        self._spells = updated
+        return True
 
     def _cancel_edit(self):
         if self._editing:
@@ -764,13 +773,15 @@ class SpellEditorTab(QWidget):
         name = selected.text()
         resp = QMessageBox.question(
             self, "Confirm Delete",
-            f"Delete spell '{name}'? This cannot be undone.",
-            QMessageBox.Yes | QMessageBox.No,
+            f"Delete spell '{name}'? Characters and monsters may still refer to it.",
+            QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
         )
         if resp != QMessageBox.Yes:
             return
-        del self._spells[name]
-        _save_spells(self._spells)
+        updated = self._spells.copy()
+        del updated[name]
+        if not self._commit(updated):
+            return
         self._editing = None
         self._clear_form()
         self._refresh_list()

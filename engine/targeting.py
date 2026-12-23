@@ -78,17 +78,15 @@ def calcMoveHexes(actor, map_obj, type=None):
     For multi-hex actors, only returns destinations where the full footprint fits.
     """
     from collections import deque
-    from engine.size_utils import get_size_cat, can_place_footprint
+    from engine.size_utils import get_size_cat, can_place_footprint, get_actor_anchor_index
 
     arrayCenters = map_obj.arrayCenters
     coords = map_obj._coord_list
     walls = getattr(map_obj, 'walls', set())
 
-    actor_coord = next(
-        (c for c in arrayCenters if arrayCenters[c] is actor),
-        next((c for c in arrayCenters if arrayCenters[c] == actor), None)
-    )
-    start = map_obj._coord_idx[actor_coord]
+    start = get_actor_anchor_index(actor, map_obj)
+    if start is None:
+        return []
 
     speed = int(actor.speed / 5)
     limit = speed * 2 if type == 'dash' else speed
@@ -128,11 +126,21 @@ def _bfs_cost_from(source_idx, map_obj, ignore_occupants=True):
     true wall-aware path distance from any hex to source_idx.
 
     This is used to rank movement candidates by wall-aware distance to the target.
+    Returned fields are shared and must be treated as read-only.
     """
     from collections import deque
 
     coords = map_obj._coord_list
-    walls  = getattr(map_obj, 'walls', set())
+    walls = getattr(map_obj, 'walls', set())
+    if ignore_occupants:
+        # Walls can be edited in-place. Keep a snapshot rather than relying on
+        # callers to increment a revision number for every edit and undo.
+        terrain = getattr(map_obj, '_terrain_distances', None)
+        if terrain is None or terrain[0] != walls:
+            terrain = map_obj._terrain_distances = (frozenset(walls), {})
+        cache = terrain[1]
+        if source_idx in cache:
+            return cache[source_idx]
     wall_idx_set = {map_obj._coord_idx[c] for c in walls if c in map_obj._coord_idx}
 
     cost  = {source_idx: 0}
@@ -143,6 +151,13 @@ def _bfs_cost_from(source_idx, map_obj, ignore_occupants=True):
             if nb not in cost and nb not in wall_idx_set:
                 cost[nb] = cost[cur] + 1
                 queue.append(nb)
+    if ignore_occupants:
+        # Bound both source count and approximate total cached hex count.
+        limit = min(16, 100_000 // max(1, len(coords)))
+        if limit:
+            if len(cache) >= limit:
+                del cache[next(iter(cache))]
+            cache[source_idx] = cost
     return cost
 
 
