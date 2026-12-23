@@ -1,0 +1,9 @@
+# DMSim desktop and data tools. Recommended Python 3.12 on Linux.
+PyQt5>=5.15.10,<6
+numpy>=1.26,<3
+scipy>=1.12,<2
+Pillow>=10.1,<13
+pdfplumber>=0.11,<1
+# Optional statistics plots in the simulation module.
+pandas>=2.2.3,<3
+matplotlib>=3.9,<4
